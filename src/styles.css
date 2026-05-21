@@ -142,3 +142,8 @@
     color: var(--color-foreground);
   }
 }
+
+.leaflet-container {
+  font-family: inherit;
+}
+
