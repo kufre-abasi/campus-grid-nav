@@ -10,7 +10,7 @@ const buildingIcon = L.divIcon({
     width:28px;height:28px;border-radius:50% 50% 50% 0;
     background:linear-gradient(135deg,oklch(0.72 0.17 200),oklch(0.55 0.18 250));
     transform:rotate(-45deg);
-    box-shadow:0 4px 14px oklch(0 0 0 / 0.5), 0 0 0 2px white inset;
+    box-shadow:0 4px 14px oklch(0 0 0 / 0.4), 0 0 0 2px white inset;
     display:flex;align-items:center;justify-content:center;">
     <div style="width:8px;height:8px;border-radius:50%;background:white;transform:rotate(45deg);"></div>
   </div>`,
@@ -38,6 +38,7 @@ export interface DrawnFeature {
 
 interface Props {
   showGrid: boolean;
+  theme: "light" | "dark";
   selectedBuilding: Building | null;
   userLocation: [number, number] | null;
   route: [number, number][] | null;
@@ -50,17 +51,13 @@ interface Props {
 }
 
 function ClickHandler({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
-  useMapEvents({
-    click(e) { onMapClick(e.latlng.lat, e.latlng.lng); },
-  });
+  useMapEvents({ click(e) { onMapClick(e.latlng.lat, e.latlng.lng); } });
   return null;
 }
 
 function FlyTo({ target }: { target: [number, number] | null }) {
   const map = useMap();
-  useEffect(() => {
-    if (target) map.flyTo(target, 19, { duration: 0.9 });
-  }, [target, map]);
+  useEffect(() => { if (target) map.flyTo(target, 19, { duration: 0.9 }); }, [target, map]);
   return null;
 }
 
@@ -77,24 +74,26 @@ function FitRoute({ route }: { route: [number, number][] | null }) {
 
 export default function CampusMap(props: Props) {
   const {
-    showGrid, selectedBuilding, userLocation, route,
+    showGrid, theme, selectedBuilding, userLocation, route,
     drawMode, drawnFeatures, pendingDraw,
     onMapClick, onGridClick, onBuildingClick,
   } = props;
 
   const flyTarget = selectedBuilding ? ([selectedBuilding.lat, selectedBuilding.lng] as [number, number]) : null;
 
+  const tileUrl = theme === "dark"
+    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+    : "https://{s}.basemaps.cartocdn.com/voyager/{z}/{x}/{y}{r}.png";
+
+  const gridColor = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.5 0.15 245)";
+  const routeColor = theme === "dark" ? "oklch(0.85 0.16 200)" : "oklch(0.55 0.2 250)";
+  const routeHalo = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.6 0.18 245)";
+
   return (
-    <MapContainer
-      center={CAMPUS_CENTER}
-      zoom={18}
-      className="h-full w-full"
-      zoomControl={false}
-    >
-      {/* CartoDB Dark Matter - smooth dark map skin */}
+    <MapContainer center={CAMPUS_CENTER} zoom={18} className="h-full w-full" zoomControl={false}>
       <TileLayer
         attribution='&copy; OpenStreetMap &copy; CARTO'
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        url={tileUrl}
         subdomains="abcd"
         maxZoom={20}
       />
@@ -103,7 +102,7 @@ export default function CampusMap(props: Props) {
         <Rectangle
           key={g.id}
           bounds={g.bounds}
-          pathOptions={{ color: "oklch(0.72 0.17 200)", weight: 0.6, fillOpacity: 0.04, opacity: 0.5 }}
+          pathOptions={{ color: gridColor, weight: 0.6, fillOpacity: 0.04, opacity: 0.5 }}
           eventHandlers={{ click: () => onGridClick(g) }}
         >
           <Popup>
@@ -116,12 +115,7 @@ export default function CampusMap(props: Props) {
       ))}
 
       {BUILDINGS.map((b) => (
-        <Marker
-          key={b.id}
-          position={[b.lat, b.lng]}
-          icon={buildingIcon}
-          eventHandlers={{ click: () => onBuildingClick(b) }}
-        >
+        <Marker key={b.id} position={[b.lat, b.lng]} icon={buildingIcon} eventHandlers={{ click: () => onBuildingClick(b) }}>
           <Popup>
             <div className="text-sm">
               <div className="font-semibold">{b.name}</div>
@@ -140,11 +134,10 @@ export default function CampusMap(props: Props) {
 
       {route && route.length > 1 && (
         <>
-          {/* glow halo */}
-          <Polyline positions={route} pathOptions={{ color: "oklch(0.72 0.17 200)", weight: 12, opacity: 0.18 }} />
+          <Polyline positions={route} pathOptions={{ color: routeHalo, weight: 12, opacity: 0.18 }} />
           <Polyline
             positions={route}
-            pathOptions={{ color: "oklch(0.85 0.16 200)", weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round", dashArray: "1 12", className: "route-line" }}
+            pathOptions={{ color: routeColor, weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round", dashArray: "1 12", className: "route-line" }}
           />
         </>
       )}
@@ -153,24 +146,24 @@ export default function CampusMap(props: Props) {
         if (f.type === "point") {
           return (
             <CircleMarker key={f.id} center={f.coords[0]} radius={6}
-              pathOptions={{ color: "oklch(0.78 0.18 320)", fillColor: "oklch(0.78 0.18 320)", fillOpacity: 1 }}>
+              pathOptions={{ color: "oklch(0.7 0.18 320)", fillColor: "oklch(0.7 0.18 320)", fillOpacity: 1 }}>
               <Popup>{f.name}<br /><span className="text-xs">{f.category}</span></Popup>
             </CircleMarker>
           );
         }
         if (f.type === "line") {
-          return <Polyline key={f.id} positions={f.coords} pathOptions={{ color: "oklch(0.78 0.18 320)", weight: 3 }} />;
+          return <Polyline key={f.id} positions={f.coords} pathOptions={{ color: "oklch(0.7 0.18 320)", weight: 3 }} />;
         }
-        return <Rectangle key={f.id} bounds={[f.coords[0], f.coords[f.coords.length - 1]]} pathOptions={{ color: "oklch(0.78 0.18 320)", fillOpacity: 0.25 }} />;
+        return <Rectangle key={f.id} bounds={[f.coords[0], f.coords[f.coords.length - 1]]} pathOptions={{ color: "oklch(0.7 0.18 320)", fillOpacity: 0.25 }} />;
       })}
 
       {pendingDraw.length > 0 && (
         <>
           {pendingDraw.map((p, i) => (
-            <CircleMarker key={i} center={p} radius={4} pathOptions={{ color: "oklch(0.85 0.2 320)" }} />
+            <CircleMarker key={i} center={p} radius={4} pathOptions={{ color: "oklch(0.78 0.2 320)" }} />
           ))}
           {pendingDraw.length > 1 && drawMode === "line" && (
-            <Polyline positions={pendingDraw} pathOptions={{ color: "oklch(0.85 0.2 320)", dashArray: "4 4" }} />
+            <Polyline positions={pendingDraw} pathOptions={{ color: "oklch(0.78 0.2 320)", dashArray: "4 4" }} />
           )}
         </>
       )}

@@ -112,12 +112,19 @@ function RootShell({ children }: { children: React.ReactNode }) {
   );
 }
 
+import { ThemeProvider } from "@/lib/theme";
+import { AdminProvider } from "@/lib/admin";
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
+      <ThemeProvider>
+        <AdminProvider>
+          <Outlet />
+        </AdminProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

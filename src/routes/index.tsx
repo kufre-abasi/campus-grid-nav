@@ -7,12 +7,22 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
   BUILDINGS, GRIDS, CAMPUS_CENTER, findGridByCoord,
   type Building, type Grid,
 } from "@/lib/campus-data";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
-import { MapPin, Navigation, Search, Pencil, Crosshair, Grid3x3, Trash2, History, Clock, Route as RouteIcon, Loader2, X } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useTheme } from "@/lib/theme";
+import { useAdmin } from "@/lib/admin";
+import {
+  MapPin, Navigation, Search, Pencil, Crosshair, Grid3x3, Trash2, History, Clock,
+  Route as RouteIcon, Loader2, X, Sun, Moon, Shield, Star, Bookmark, ChevronRight,
+  ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpLeft, CornerUpRight, Flag, ListChecks,
+} from "lucide-react";
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
@@ -20,11 +30,13 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "GeoGrid Campus — Smart Grid Navigation" },
-      { name: "description", content: "A smooth, intelligent grid-based GIS for campus navigation, geocoding, and route planning." },
+      { name: "description", content: "Grid based geocoding, turn-by-turn navigation, and GIS editing for campus." },
     ],
   }),
   component: Index,
 });
+
+/* ---------------- utils ---------------- */
 
 function haversine(a: [number, number], b: [number, number]) {
   const R = 6371000;
@@ -37,41 +49,6 @@ function haversine(a: [number, number], b: [number, number]) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
-interface HistoryEntry {
-  id: string;
-  name: string;
-  category: string;
-  lat: number;
-  lng: number;
-  geocode?: string;
-  ts: number;
-}
-
-interface RouteInfo {
-  coords: [number, number][];
-  distance: number; // meters
-  duration: number; // seconds (walking)
-  source: "osrm" | "fallback";
-}
-
-const HISTORY_KEY = "geogrid:history";
-
-async function fetchWalkingRoute(from: [number, number], to: [number, number]): Promise<RouteInfo> {
-  try {
-    const url = `https://router.project-osrm.org/route/v1/foot/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("routing failed");
-    const data = await res.json();
-    const r = data.routes?.[0];
-    if (!r) throw new Error("no route");
-    const coords: [number, number][] = r.geometry.coordinates.map((c: [number, number]) => [c[1], c[0]]);
-    return { coords, distance: r.distance, duration: r.duration, source: "osrm" };
-  } catch {
-    const distance = haversine(from, to);
-    return { coords: [from, to], distance, duration: distance / 1.25, source: "fallback" };
-  }
-}
-
 function fmtDuration(seconds: number) {
   const s = Math.max(0, Math.round(seconds));
   if (s < 60) return `${s}s`;
@@ -82,8 +59,135 @@ function fmtDuration(seconds: number) {
   return `${h}h ${m % 60}m`;
 }
 
+function fmtDistance(m: number) {
+  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
+}
+
+/* ---------------- types ---------------- */
+
+interface HistoryEntry {
+  id: string; name: string; category: string;
+  lat: number; lng: number; geocode?: string; ts: number;
+}
+
+interface SavedRoute {
+  id: string; name: string; destId: string; destName: string;
+  profile: RouteProfile; ts: number;
+}
+
+interface Review {
+  id: string; destId: string; destName: string;
+  rating: number; comment: string; ts: number;
+}
+
+type RouteProfile = "foot" | "bike" | "car";
+
+interface Step {
+  instruction: string;
+  distance: number;
+  duration: number;
+  icon: "straight" | "left" | "right" | "slight-left" | "slight-right" | "uturn" | "arrive" | "depart";
+}
+
+interface RouteInfo {
+  coords: [number, number][];
+  distance: number;
+  duration: number;
+  steps: Step[];
+  source: "osrm" | "fallback";
+  profile: RouteProfile;
+}
+
+const HISTORY_KEY = "geogrid:history";
+const SAVED_KEY = "geogrid:saved";
+const REVIEWS_KEY = "geogrid:reviews";
+
+/* ---------------- routing ---------------- */
+
+function humanizeStep(step: any): Step {
+  const m = step.maneuver ?? {};
+  const type: string = m.type ?? "";
+  const modifier: string = m.modifier ?? "";
+  const name: string = step.name || "the path";
+
+  let icon: Step["icon"] = "straight";
+  if (type === "depart") icon = "depart";
+  else if (type === "arrive") icon = "arrive";
+  else if (modifier.includes("uturn")) icon = "uturn";
+  else if (modifier.includes("slight left")) icon = "slight-left";
+  else if (modifier.includes("slight right")) icon = "slight-right";
+  else if (modifier.includes("left")) icon = "left";
+  else if (modifier.includes("right")) icon = "right";
+
+  let instruction = "Continue";
+  if (type === "depart") instruction = `Head ${modifier || "out"} on ${name}`;
+  else if (type === "arrive") instruction = `Arrive at destination`;
+  else if (type === "turn") instruction = `Turn ${modifier} onto ${name}`;
+  else if (type === "new name") instruction = `Continue onto ${name}`;
+  else if (type === "merge") instruction = `Merge ${modifier} onto ${name}`;
+  else if (type === "roundabout") instruction = `Take the roundabout`;
+  else if (type === "fork") instruction = `Keep ${modifier} at the fork`;
+  else if (type === "end of road") instruction = `Turn ${modifier} onto ${name}`;
+  else instruction = `Continue on ${name}`;
+
+  return {
+    instruction,
+    distance: step.distance ?? 0,
+    duration: step.duration ?? 0,
+    icon,
+  };
+}
+
+async function fetchRoute(from: [number, number], to: [number, number], profile: RouteProfile): Promise<RouteInfo> {
+  try {
+    const url = `https://router.project-osrm.org/route/v1/${profile}/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson&steps=true`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("routing failed");
+    const data = await res.json();
+    const r = data.routes?.[0];
+    if (!r) throw new Error("no route");
+    const coords: [number, number][] = r.geometry.coordinates.map((c: [number, number]) => [c[1], c[0]]);
+    const steps: Step[] = (r.legs?.[0]?.steps ?? []).map(humanizeStep);
+    return { coords, distance: r.distance, duration: r.duration, steps, source: "osrm", profile };
+  } catch {
+    const distance = haversine(from, to);
+    const speed = profile === "car" ? 11.1 : profile === "bike" ? 4.2 : 1.25; // m/s
+    return {
+      coords: [from, to],
+      distance,
+      duration: distance / speed,
+      steps: [
+        { instruction: "Head toward destination", distance, duration: distance / speed, icon: "depart" },
+        { instruction: "Arrive at destination", distance: 0, duration: 0, icon: "arrive" },
+      ],
+      source: "fallback",
+      profile,
+    };
+  }
+}
+
+function StepIcon({ icon }: { icon: Step["icon"] }) {
+  const cls = "h-4 w-4";
+  switch (icon) {
+    case "left": return <CornerUpLeft className={cls} />;
+    case "right": return <CornerUpRight className={cls} />;
+    case "slight-left": return <ArrowUpLeft className={cls} />;
+    case "slight-right": return <ArrowUpRight className={cls} />;
+    case "uturn": return <CornerUpLeft className={cls} />;
+    case "arrive": return <Flag className={cls} />;
+    case "depart": return <Navigation className={cls} />;
+    default: return <ArrowUp className={cls} />;
+  }
+}
+
+/* ---------------- main component ---------------- */
+
 function Index() {
-  const [showGrid, setShowGrid] = useState(true);
+  const { theme, toggle: toggleTheme } = useTheme();
+  const { isAdmin, toggle: toggleAdmin } = useAdmin();
+  const isMobile = useIsMobile();
+
+  const [showGrid, setShowGrid] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedBuilding, setSelectedBuilding] = useState<Building | null>(null);
   const [selectedGrid, setSelectedGrid] = useState<Grid | null>(null);
@@ -91,6 +195,7 @@ function Index() {
   const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [destination, setDestination] = useState<Building | null>(null);
+  const [profile, setProfile] = useState<RouteProfile>("foot");
   const [revLat, setRevLat] = useState("");
   const [revLng, setRevLng] = useState("");
   const [revResult, setRevResult] = useState<Grid | null>(null);
@@ -101,36 +206,101 @@ function Index() {
   const [featureCategory, setFeatureCategory] = useState("Custom");
   const [geoError, setGeoError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [saved, setSaved] = useState<SavedRoute[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [tripStart, setTripStart] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [mobilePanel, setMobilePanel] = useState(false);
+  const [reviewFor, setReviewFor] = useState<Building | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [showSteps, setShowSteps] = useState(false);
 
-  // Load history
+  // Load persisted
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(HISTORY_KEY);
-      if (raw) setHistory(JSON.parse(raw));
+      const h = localStorage.getItem(HISTORY_KEY); if (h) setHistory(JSON.parse(h));
+      const s = localStorage.getItem(SAVED_KEY); if (s) setSaved(JSON.parse(s));
+      const r = localStorage.getItem(REVIEWS_KEY); if (r) setReviews(JSON.parse(r));
     } catch {}
   }, []);
 
-  // Live ticker for ETA countdown
+  // Auto-request location on first load
+  useEffect(() => {
+    detectLocation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Live ETA tick
   useEffect(() => {
     if (!tripStart) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [tripStart]);
 
+  function persist<T>(key: string, value: T) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  }
+
   function pushHistory(entry: Omit<HistoryEntry, "ts">) {
     setHistory(prev => {
       const filtered = prev.filter(e => e.id !== entry.id);
-      const next = [{ ...entry, ts: Date.now() }, ...filtered].slice(0, 20);
-      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch {}
+      const next = [{ ...entry, ts: Date.now() }, ...filtered].slice(0, 30);
+      persist(HISTORY_KEY, next);
+      return next;
+    });
+  }
+  function removeHistory(id: string, ts: number) {
+    setHistory(prev => {
+      const next = prev.filter(e => !(e.id === id && e.ts === ts));
+      persist(HISTORY_KEY, next);
+      return next;
+    });
+  }
+  function clearHistory() { setHistory([]); persist(HISTORY_KEY, []); }
+
+  function saveCurrentRoute() {
+    if (!destination || !routeInfo) return;
+    const entry: SavedRoute = {
+      id: `s-${Date.now()}`,
+      name: `${destination.name} (${profile})`,
+      destId: destination.id,
+      destName: destination.name,
+      profile,
+      ts: Date.now(),
+    };
+    setSaved(prev => {
+      const next = [entry, ...prev].slice(0, 30);
+      persist(SAVED_KEY, next);
+      return next;
+    });
+  }
+  function removeSaved(id: string) {
+    setSaved(prev => {
+      const next = prev.filter(s => s.id !== id);
+      persist(SAVED_KEY, next);
       return next;
     });
   }
 
-  function clearHistory() {
-    setHistory([]);
-    try { localStorage.removeItem(HISTORY_KEY); } catch {}
+  function submitReview() {
+    if (!reviewFor) return;
+    const entry: Review = {
+      id: `r-${Date.now()}`,
+      destId: reviewFor.id,
+      destName: reviewFor.name,
+      rating: reviewRating,
+      comment: reviewComment.trim(),
+      ts: Date.now(),
+    };
+    setReviews(prev => {
+      const next = [entry, ...prev].slice(0, 100);
+      persist(REVIEWS_KEY, next);
+      return next;
+    });
+    setReviewFor(null);
+    setReviewRating(5);
+    setReviewComment("");
   }
 
   const results = useMemo(() => {
@@ -148,7 +318,7 @@ function Index() {
 
   function detectLocation() {
     setGeoError(null);
-    if (!navigator.geolocation) {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
       setUserLocation(CAMPUS_CENTER);
       return;
     }
@@ -162,15 +332,16 @@ function Index() {
     );
   }
 
-  async function navigateTo(b: Building) {
+  async function navigateTo(b: Building, prof: RouteProfile = profile) {
     setSelectedBuilding(b);
     setSelectedGrid(GRIDS.find(g => g.id === b.gridId) ?? null);
     setDestination(b);
+    setProfile(prof);
     const origin = userLocation ?? CAMPUS_CENTER;
     if (!userLocation) setUserLocation(CAMPUS_CENTER);
     setRouteLoading(true);
     setRouteInfo(null);
-    const info = await fetchWalkingRoute(origin, [b.lat, b.lng]);
+    const info = await fetchRoute(origin, [b.lat, b.lng], prof);
     setRouteInfo(info);
     setRouteLoading(false);
     setTripStart(Date.now());
@@ -179,12 +350,19 @@ function Index() {
       lat: b.lat, lng: b.lng,
       geocode: GRIDS.find(g => g.id === b.gridId)?.geocode,
     });
+    if (isMobile) setMobilePanel(false);
+  }
+
+  function finishTrip() {
+    if (destination) setReviewFor(destination);
+    clearRoute();
   }
 
   function clearRoute() {
     setRouteInfo(null);
     setDestination(null);
     setTripStart(null);
+    setShowSteps(false);
   }
 
   function reverseLookup() {
@@ -195,7 +373,7 @@ function Index() {
   }
 
   function onMapClick(lat: number, lng: number) {
-    if (drawMode === "none") return;
+    if (!isAdmin || drawMode === "none") return;
     if (drawMode === "point") setPendingDraw([[lat, lng]]);
     else setPendingDraw(prev => [...prev, [lat, lng]]);
   }
@@ -215,310 +393,423 @@ function Index() {
     setDrawMode("none");
   }
 
-  // ETA countdown
+  // ETA
   const elapsed = tripStart ? (now - tripStart) / 1000 : 0;
   const remaining = routeInfo ? Math.max(0, routeInfo.duration - elapsed) : 0;
   const progress = routeInfo && routeInfo.duration > 0
     ? Math.min(100, (elapsed / routeInfo.duration) * 100) : 0;
   const arrival = routeInfo ? new Date(Date.now() + remaining * 1000) : null;
 
+  /* ---------------- panels ---------------- */
+
+  const tabsCount = isAdmin ? 5 : 4;
+
+  const Panel = (
+    <Tabs defaultValue="search" className="w-full">
+      <TabsList
+        className="m-3 grid bg-secondary/60"
+        style={{ gridTemplateColumns: `repeat(${tabsCount}, minmax(0, 1fr))` }}
+      >
+        <TabsTrigger value="search"><Search className="h-4 w-4" /></TabsTrigger>
+        <TabsTrigger value="nav"><Navigation className="h-4 w-4" /></TabsTrigger>
+        <TabsTrigger value="history"><History className="h-4 w-4" /></TabsTrigger>
+        <TabsTrigger value="reverse"><Crosshair className="h-4 w-4" /></TabsTrigger>
+        {isAdmin && <TabsTrigger value="edit"><Pencil className="h-4 w-4" /></TabsTrigger>}
+      </TabsList>
+
+      {/* Search */}
+      <TabsContent value="search" className="space-y-3 px-3 pb-4">
+        <Label className="text-xs uppercase tracking-wider text-muted-foreground">Forward Geocoding</Label>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search building or SQ1…SQ100"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="pl-9 bg-secondary/40 border-border/60 focus-visible:ring-primary"
+          />
+        </div>
+        <div className="space-y-2">
+          {results.length === 0 && query && <p className="text-xs text-muted-foreground">No matches.</p>}
+          {results.map((r, i) => (
+            <Card key={i}
+              className="group cursor-pointer border-border/60 bg-card/70 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
+              onClick={() => {
+                if (r.kind === "building") {
+                  setSelectedBuilding(r.item);
+                  setSelectedGrid(GRIDS.find(g => g.id === r.item.gridId) ?? null);
+                } else {
+                  setSelectedGrid(r.item);
+                  setSelectedBuilding(null);
+                }
+              }}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium">
+                    {r.kind === "building" ? r.item.name : r.item.geocode}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {r.kind === "building"
+                      ? `${r.item.category} · ${GRIDS.find(g => g.id === r.item.gridId)?.geocode}`
+                      : `Cell row ${r.item.row + 1}, col ${r.item.col + 1}`}
+                  </div>
+                </div>
+                <MapPin className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
+              </div>
+            </Card>
+          ))}
+        </div>
+
+        {(selectedBuilding || selectedGrid) && (
+          <Card className="space-y-1 border-border/60 bg-card/70 p-3">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Selected</div>
+            {selectedBuilding && (
+              <div className="text-sm">{selectedBuilding.name} <span className="text-muted-foreground">· {selectedBuilding.category}</span></div>
+            )}
+            {selectedGrid && (
+              <div className="text-xs text-muted-foreground">
+                {selectedGrid.geocode} · {selectedGrid.centerLat.toFixed(5)}, {selectedGrid.centerLng.toFixed(5)}
+              </div>
+            )}
+            {selectedBuilding && (
+              <Button size="sm" className="mt-2 w-full" onClick={() => navigateTo(selectedBuilding)}>
+                <Navigation className="h-4 w-4" /> Navigate here
+              </Button>
+            )}
+          </Card>
+        )}
+      </TabsContent>
+
+      {/* Nav */}
+      <TabsContent value="nav" className="space-y-3 px-3 pb-4">
+        <Label className="text-xs uppercase tracking-wider text-muted-foreground">Route preferences</Label>
+        <div className="grid grid-cols-3 gap-2">
+          {(["foot", "bike", "car"] as RouteProfile[]).map(p => (
+            <Button key={p} size="sm" variant={profile === p ? "default" : "outline"}
+              className="capitalize"
+              onClick={() => {
+                setProfile(p);
+                if (destination) navigateTo(destination, p);
+              }}>
+              {p === "foot" ? "Walk" : p === "bike" ? "Bike" : "Drive"}
+            </Button>
+          ))}
+        </div>
+
+        <Button onClick={detectLocation} variant="outline" className="w-full border-border/60 bg-secondary/40">
+          <Crosshair className="h-4 w-4" /> {userLocation ? "Refresh location" : "Detect my location"}
+        </Button>
+        {geoError && <p className="text-xs text-destructive">{geoError}</p>}
+        {userLocation && (
+          <p className="text-xs text-muted-foreground">
+            Origin: {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)} ·{" "}
+            <span className="text-foreground/80">{findGridByCoord(userLocation[0], userLocation[1])?.geocode ?? "outside grid"}</span>
+          </p>
+        )}
+
+        <Label className="pt-2 text-xs uppercase tracking-wider text-muted-foreground">Destination</Label>
+        <Select onValueChange={(v) => {
+          const b = BUILDINGS.find(x => x.id === v);
+          if (b) navigateTo(b);
+        }}>
+          <SelectTrigger className="bg-secondary/40 border-border/60"><SelectValue placeholder="Choose destination" /></SelectTrigger>
+          <SelectContent>
+            {BUILDINGS.map(b => (
+              <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {routeLoading && (
+          <Card className="flex items-center gap-2 border-border/60 bg-card/70 p-3 text-sm">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" /> Computing best route…
+          </Card>
+        )}
+
+        {routeInfo && destination && (
+          <Card className="space-y-3 overflow-hidden border-border/60 bg-gradient-to-br from-card/90 to-secondary/40 p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">En route to</div>
+                <div className="truncate text-sm font-semibold">{destination.name}</div>
+              </div>
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={clearRoute}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <Stat icon={<Clock className="h-3.5 w-3.5" />} value={fmtDuration(remaining)} label="remaining" />
+              <Stat icon={<RouteIcon className="h-3.5 w-3.5" />} value={fmtDistance(routeInfo.distance)} label="distance" />
+              <Stat icon={<Navigation className="h-3.5 w-3.5" />} value={arrival ? arrival.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "--:--"} label="arrival" />
+            </div>
+
+            <div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-background/50">
+                <div className="h-full rounded-full bg-gradient-to-r from-primary to-accent transition-all duration-1000" style={{ width: `${progress}%` }} />
+              </div>
+              <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
+                <span>{Math.round(progress)}% complete</span>
+                <span>{routeInfo.source === "osrm" ? `Routed · ${routeInfo.profile}` : "Direct (offline)"}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" className="flex-1" onClick={() => setShowSteps(s => !s)}>
+                <ListChecks className="h-4 w-4" /> {showSteps ? "Hide" : "Steps"} ({routeInfo.steps.length})
+              </Button>
+              <Button size="sm" variant="outline" onClick={saveCurrentRoute}>
+                <Bookmark className="h-4 w-4" /> Save
+              </Button>
+              <Button size="sm" onClick={finishTrip}>
+                <Flag className="h-4 w-4" /> Arrived
+              </Button>
+            </div>
+
+            {showSteps && (
+              <div className="max-h-60 space-y-1 overflow-y-auto rounded-md border border-border/60 bg-background/40 p-2">
+                {routeInfo.steps.map((s, i) => (
+                  <div key={i} className="flex items-start gap-2 rounded p-1.5 text-xs">
+                    <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                      <StepIcon icon={s.icon} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="leading-snug">{s.instruction}</div>
+                      {s.distance > 0 && (
+                        <div className="text-[10px] text-muted-foreground">{fmtDistance(s.distance)} · {fmtDuration(s.duration)}</div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
+
+        {/* Saved routes */}
+        {saved.length > 0 && (
+          <div className="space-y-2 pt-2">
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Saved routes</Label>
+            {saved.map(s => {
+              const b = BUILDINGS.find(x => x.id === s.destId);
+              return (
+                <Card key={s.id} className="flex items-center justify-between gap-2 border-border/60 bg-card/70 p-2.5">
+                  <button className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    onClick={() => b && navigateTo(b, s.profile)}>
+                    <Bookmark className="h-4 w-4 shrink-0 text-primary" />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm">{s.destName}</div>
+                      <div className="text-[10px] text-muted-foreground capitalize">{s.profile}</div>
+                    </div>
+                  </button>
+                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => removeSaved(s.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </TabsContent>
+
+      {/* History */}
+      <TabsContent value="history" className="space-y-3 px-3 pb-4">
+        <div className="flex items-center justify-between">
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">Activity</Label>
+          {history.length > 0 && (
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearHistory}>Clear all</Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <Stat label="visits" value={String(history.length)} icon={<History className="h-3.5 w-3.5" />} />
+          <Stat label="saved" value={String(saved.length)} icon={<Bookmark className="h-3.5 w-3.5" />} />
+          <Stat label="reviews" value={String(reviews.length)} icon={<Star className="h-3.5 w-3.5" />} />
+        </div>
+
+        {history.length === 0 ? (
+          <Card className="border-dashed border-border/60 bg-card/40 p-6 text-center text-xs text-muted-foreground">
+            No history yet. Navigate to a location and it will appear here.
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {groupHistory(history).map(([label, items]) => (
+              <div key={label}>
+                <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+                <div className="space-y-1.5">
+                  {items.map(h => {
+                    const b = BUILDINGS.find(x => x.id === h.id);
+                    return (
+                      <Card key={h.id + h.ts}
+                        className="group flex items-center gap-2 border-border/60 bg-card/70 p-2.5 transition-colors hover:border-primary/50">
+                        <button className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                          onClick={() => b && navigateTo(b)}>
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                            <MapPin className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-medium">{h.name}</div>
+                            <div className="truncate text-[11px] text-muted-foreground">
+                              {h.category}{h.geocode ? ` · ${h.geocode}` : ""} · {timeAgo(h.ts)}
+                            </div>
+                          </div>
+                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
+                        </button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 opacity-60 hover:opacity-100"
+                          onClick={() => removeHistory(h.id, h.ts)}>
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {reviews.length > 0 && (
+          <div className="pt-2">
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Recent reviews</Label>
+            <div className="mt-2 space-y-1.5">
+              {reviews.slice(0, 5).map(r => (
+                <Card key={r.id} className="border-border/60 bg-card/60 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="truncate text-sm font-medium">{r.destName}</div>
+                    <div className="flex shrink-0">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star key={i} className={`h-3 w-3 ${i < r.rating ? "fill-primary text-primary" : "text-muted-foreground/40"}`} />
+                      ))}
+                    </div>
+                  </div>
+                  {r.comment && <div className="mt-1 text-xs text-muted-foreground">{r.comment}</div>}
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+      </TabsContent>
+
+      {/* Reverse */}
+      <TabsContent value="reverse" className="space-y-3 px-3 pb-4">
+        <Label className="text-xs uppercase tracking-wider text-muted-foreground">Reverse Geocoding</Label>
+        <div className="grid grid-cols-2 gap-2">
+          <Input placeholder="Latitude" value={revLat} onChange={e => setRevLat(e.target.value)} className="bg-secondary/40 border-border/60" />
+          <Input placeholder="Longitude" value={revLng} onChange={e => setRevLng(e.target.value)} className="bg-secondary/40 border-border/60" />
+        </div>
+        <Button className="w-full" onClick={reverseLookup}>Lookup grid cell</Button>
+        {revResult ? (
+          <Card className="border-border/60 bg-card/70 p-3 text-sm">
+            <div className="font-medium">{revResult.geocode}</div>
+            <div className="text-xs text-muted-foreground">
+              Center: {revResult.centerLat.toFixed(5)}, {revResult.centerLng.toFixed(5)}
+            </div>
+          </Card>
+        ) : revLat && revLng ? (
+          <p className="text-xs text-muted-foreground">Coordinate is outside the campus grid.</p>
+        ) : null}
+        <p className="text-xs text-muted-foreground">Tip: try {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}</p>
+      </TabsContent>
+
+      {/* Admin GIS Editing */}
+      {isAdmin && (
+        <TabsContent value="edit" className="space-y-3 px-3 pb-4">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">GIS Editing (Admin)</Label>
+            <Badge variant="secondary" className="bg-primary/15 text-primary">admin</Badge>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {(["point", "line", "polygon"] as DrawMode[]).map(m => (
+              <Button key={m} size="sm" variant={drawMode === m ? "default" : "outline"}
+                className="capitalize"
+                onClick={() => { setDrawMode(m); setPendingDraw([]); }}>
+                {m}
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {drawMode === "none"
+              ? "Pick a tool, then click the map to add vertices."
+              : `Mode: ${drawMode}. Pending: ${pendingDraw.length}`}
+          </p>
+          <Input placeholder="Feature name" value={featureName} onChange={e => setFeatureName(e.target.value)} className="bg-secondary/40 border-border/60" />
+          <Input placeholder="Category" value={featureCategory} onChange={e => setFeatureCategory(e.target.value)} className="bg-secondary/40 border-border/60" />
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={saveFeature} disabled={pendingDraw.length === 0}>Save feature</Button>
+            <Button variant="outline" onClick={() => setPendingDraw([])}>Reset</Button>
+          </div>
+          {drawnFeatures.length > 0 && (
+            <div className="space-y-1 pt-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Saved ({drawnFeatures.length})</div>
+              {drawnFeatures.map(f => (
+                <div key={f.id} className="flex items-center justify-between rounded-md border border-border/60 bg-card/60 px-2 py-1 text-xs">
+                  <span>{f.name} <span className="text-muted-foreground">· {f.type}</span></span>
+                  <Button size="icon" variant="ghost" className="h-6 w-6"
+                    onClick={() => setDrawnFeatures(prev => prev.filter(x => x.id !== f.id))}>
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="pt-2 text-[11px] text-muted-foreground">
+            Admin only. Grid overlay is also exclusive to admins.
+          </div>
+        </TabsContent>
+      )}
+    </Tabs>
+  );
+
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-background text-foreground">
       {/* Header */}
-      <header className="relative z-20 flex items-center justify-between border-b border-border/60 bg-background/70 px-4 py-3 backdrop-blur-xl">
-        <div className="flex items-center gap-3">
-          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent text-primary-foreground shadow-[0_8px_24px_-8px_oklch(0.72_0.17_200_/_0.7)]">
+      <header className="relative z-20 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/60 bg-background/70 px-3 py-2.5 backdrop-blur-xl sm:px-4 sm:py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-accent text-primary-foreground shadow-md">
             <Grid3x3 className="h-4 w-4" />
           </div>
-          <div>
-            <h1 className="text-sm font-semibold tracking-tight">GeoGrid Campus</h1>
-            <p className="text-[11px] text-muted-foreground">Smart grid navigation & geocoding</p>
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-semibold tracking-tight">GeoGrid Campus</h1>
+            <p className="truncate text-[11px] text-muted-foreground">Smart grid navigation & geocoding</p>
           </div>
         </div>
-        <div className="hidden items-center gap-2 md:flex">
-          <Badge variant="secondary" className="bg-secondary/60 backdrop-blur">{GRIDS.length} cells</Badge>
-          <Badge variant="secondary" className="bg-secondary/60 backdrop-blur">{BUILDINGS.length} sites</Badge>
-          <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
-            <Grid3x3 className="h-4 w-4" /> Grid
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={toggleTheme} title="Toggle theme">
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </Button>
+          <Button size="icon" variant={isAdmin ? "default" : "ghost"} className="h-8 w-8" onClick={toggleAdmin} title="Admin mode">
+            <Shield className="h-4 w-4" />
+          </Button>
+          {isAdmin && (
+            <Button size="sm" variant={showGrid ? "default" : "outline"} className="hidden sm:inline-flex" onClick={() => setShowGrid(s => !s)}>
+              <Grid3x3 className="h-4 w-4" /> Grid
+            </Button>
+          )}
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* Sidebar */}
-        <aside className="w-full overflow-y-auto border-b border-border/60 bg-sidebar/60 backdrop-blur-xl lg:w-[380px] lg:border-b-0 lg:border-r">
-          <Tabs defaultValue="search" className="w-full">
-            <TabsList className="m-3 grid grid-cols-5 bg-secondary/50">
-              <TabsTrigger value="search"><Search className="h-4 w-4" /></TabsTrigger>
-              <TabsTrigger value="nav"><Navigation className="h-4 w-4" /></TabsTrigger>
-              <TabsTrigger value="history"><History className="h-4 w-4" /></TabsTrigger>
-              <TabsTrigger value="reverse"><Crosshair className="h-4 w-4" /></TabsTrigger>
-              <TabsTrigger value="edit"><Pencil className="h-4 w-4" /></TabsTrigger>
-            </TabsList>
-
-            {/* Search */}
-            <TabsContent value="search" className="space-y-3 px-3 pb-4">
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Forward Geocoding</Label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Search building or SQ1…SQ100"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="pl-9 bg-secondary/50 border-border/60 focus-visible:ring-primary"
-                />
-              </div>
-              <div className="space-y-2">
-                {results.length === 0 && query && (
-                  <p className="text-xs text-muted-foreground">No matches.</p>
-                )}
-                {results.map((r, i) => (
-                  <Card key={i}
-                    className="group cursor-pointer border-border/60 bg-card/60 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-[0_8px_24px_-12px_oklch(0.72_0.17_200_/_0.5)]"
-                    onClick={() => {
-                      if (r.kind === "building") {
-                        setSelectedBuilding(r.item);
-                        setSelectedGrid(GRIDS.find(g => g.id === r.item.gridId) ?? null);
-                      } else {
-                        setSelectedGrid(r.item);
-                        setSelectedBuilding(null);
-                      }
-                    }}>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-sm font-medium">
-                          {r.kind === "building" ? r.item.name : r.item.geocode}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {r.kind === "building"
-                            ? `${r.item.category} · ${GRIDS.find(g => g.id === r.item.gridId)?.geocode}`
-                            : `Cell row ${r.item.row + 1}, col ${r.item.col + 1}`}
-                        </div>
-                      </div>
-                      <MapPin className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" />
-                    </div>
-                  </Card>
-                ))}
-              </div>
-
-              {(selectedBuilding || selectedGrid) && (
-                <Card className="space-y-1 border-border/60 bg-card/60 p-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Selected</div>
-                  {selectedBuilding && (
-                    <div className="text-sm">{selectedBuilding.name} <span className="text-muted-foreground">· {selectedBuilding.category}</span></div>
-                  )}
-                  {selectedGrid && (
-                    <div className="text-xs text-muted-foreground">
-                      {selectedGrid.geocode} · {selectedGrid.centerLat.toFixed(5)}, {selectedGrid.centerLng.toFixed(5)}
-                    </div>
-                  )}
-                  {selectedBuilding && (
-                    <Button size="sm" className="mt-2 w-full" onClick={() => navigateTo(selectedBuilding)}>
-                      <Navigation className="h-4 w-4" /> Navigate here
-                    </Button>
-                  )}
-                </Card>
-              )}
-            </TabsContent>
-
-            {/* Navigation */}
-            <TabsContent value="nav" className="space-y-3 px-3 pb-4">
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Navigation</Label>
-              <Button onClick={detectLocation} variant="outline" className="w-full border-border/60 bg-secondary/40">
-                <Crosshair className="h-4 w-4" /> Detect my location
-              </Button>
-              {geoError && <p className="text-xs text-destructive">{geoError}</p>}
-              {userLocation && (
-                <p className="text-xs text-muted-foreground">
-                  Origin: {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)} ·{" "}
-                  <span className="text-foreground/80">{findGridByCoord(userLocation[0], userLocation[1])?.geocode ?? "outside grid"}</span>
-                </p>
-              )}
-              <Label className="pt-2 text-xs uppercase tracking-wider text-muted-foreground">Destination</Label>
-              <Select onValueChange={(v) => {
-                const b = BUILDINGS.find(x => x.id === v);
-                if (b) navigateTo(b);
-              }}>
-                <SelectTrigger className="bg-secondary/50 border-border/60"><SelectValue placeholder="Choose destination" /></SelectTrigger>
-                <SelectContent>
-                  {BUILDINGS.map(b => (
-                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {routeLoading && (
-                <Card className="flex items-center gap-2 border-border/60 bg-card/60 p-3 text-sm">
-                  <Loader2 className="h-4 w-4 animate-spin text-primary" /> Computing best walking route…
-                </Card>
-              )}
-
-              {routeInfo && destination && (
-                <Card className="space-y-3 overflow-hidden border-border/60 bg-gradient-to-br from-card/80 to-secondary/40 p-4">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="text-xs uppercase tracking-wider text-muted-foreground">En route to</div>
-                      <div className="text-sm font-semibold">{destination.name}</div>
-                    </div>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={clearRoute}>
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-lg bg-background/40 p-2 text-center">
-                      <Clock className="mx-auto h-3.5 w-3.5 text-primary" />
-                      <div className="mt-1 text-sm font-semibold tabular-nums">{fmtDuration(remaining)}</div>
-                      <div className="text-[10px] text-muted-foreground">remaining</div>
-                    </div>
-                    <div className="rounded-lg bg-background/40 p-2 text-center">
-                      <RouteIcon className="mx-auto h-3.5 w-3.5 text-primary" />
-                      <div className="mt-1 text-sm font-semibold tabular-nums">
-                        {routeInfo.distance < 1000 ? `${Math.round(routeInfo.distance)}m` : `${(routeInfo.distance / 1000).toFixed(2)}km`}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">distance</div>
-                    </div>
-                    <div className="rounded-lg bg-background/40 p-2 text-center">
-                      <Navigation className="mx-auto h-3.5 w-3.5 text-primary" />
-                      <div className="mt-1 text-sm font-semibold tabular-nums">
-                        {arrival ? arrival.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "--:--"}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">arrival</div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-background/40">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-primary to-accent transition-all duration-1000"
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
-                    <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
-                      <span>{Math.round(progress)}% complete</span>
-                      <span>{routeInfo.source === "osrm" ? "Routed via streets" : "Direct line (offline)"}</span>
-                    </div>
-                  </div>
-                </Card>
-              )}
-            </TabsContent>
-
-            {/* History */}
-            <TabsContent value="history" className="space-y-3 px-3 pb-4">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground">Visited Locations</Label>
-                {history.length > 0 && (
-                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearHistory}>
-                    Clear
-                  </Button>
-                )}
-              </div>
-              {history.length === 0 && (
-                <Card className="border-dashed border-border/60 bg-card/40 p-6 text-center text-xs text-muted-foreground">
-                  No history yet. Navigate to a location and it will appear here.
-                </Card>
-              )}
-              <div className="space-y-2">
-                {history.map((h) => {
-                  const b = BUILDINGS.find(x => x.id === h.id);
-                  return (
-                    <Card key={h.id + h.ts}
-                      className="group cursor-pointer border-border/60 bg-card/60 p-3 transition-all hover:border-primary/50"
-                      onClick={() => b && navigateTo(b)}>
-                      <div className="flex items-center justify-between">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{h.name}</div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {h.category}{h.geocode ? ` · ${h.geocode}` : ""} · {new Date(h.ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                          </div>
-                        </div>
-                        <Navigation className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" />
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            </TabsContent>
-
-            {/* Reverse geocoding */}
-            <TabsContent value="reverse" className="space-y-3 px-3 pb-4">
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Reverse Geocoding</Label>
-              <div className="grid grid-cols-2 gap-2">
-                <Input placeholder="Latitude" value={revLat} onChange={e => setRevLat(e.target.value)} className="bg-secondary/50 border-border/60" />
-                <Input placeholder="Longitude" value={revLng} onChange={e => setRevLng(e.target.value)} className="bg-secondary/50 border-border/60" />
-              </div>
-              <Button className="w-full" onClick={reverseLookup}>Lookup grid cell</Button>
-              {revResult ? (
-                <Card className="border-border/60 bg-card/60 p-3 text-sm">
-                  <div className="font-medium">{revResult.geocode}</div>
-                  <div className="text-xs text-muted-foreground">
-                    Center: {revResult.centerLat.toFixed(5)}, {revResult.centerLng.toFixed(5)}
-                  </div>
-                </Card>
-              ) : revLat && revLng ? (
-                <p className="text-xs text-muted-foreground">Coordinate is outside the campus grid.</p>
-              ) : null}
-              <p className="text-xs text-muted-foreground">
-                Tip: try {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}
-              </p>
-            </TabsContent>
-
-            {/* GIS Editing */}
-            <TabsContent value="edit" className="space-y-3 px-3 pb-4">
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">GIS Editing</Label>
-              <div className="grid grid-cols-3 gap-2">
-                {(["point", "line", "polygon"] as DrawMode[]).map(m => (
-                  <Button key={m} size="sm" variant={drawMode === m ? "default" : "outline"}
-                    className="capitalize"
-                    onClick={() => { setDrawMode(m); setPendingDraw([]); }}>
-                    {m}
-                  </Button>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {drawMode === "none"
-                  ? "Pick a tool, then click the map to add vertices."
-                  : `Mode: ${drawMode}. Click map to add ${drawMode === "point" ? "1 point" : "vertices"}. Pending: ${pendingDraw.length}`}
-              </p>
-              <Input placeholder="Feature name" value={featureName} onChange={e => setFeatureName(e.target.value)} className="bg-secondary/50 border-border/60" />
-              <Input placeholder="Category" value={featureCategory} onChange={e => setFeatureCategory(e.target.value)} className="bg-secondary/50 border-border/60" />
-              <div className="flex gap-2">
-                <Button className="flex-1" onClick={saveFeature} disabled={pendingDraw.length === 0}>
-                  Save feature
-                </Button>
-                <Button variant="outline" onClick={() => setPendingDraw([])}>Reset</Button>
-              </div>
-              {drawnFeatures.length > 0 && (
-                <div className="space-y-1 pt-2">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Saved ({drawnFeatures.length})</div>
-                  {drawnFeatures.map(f => (
-                    <div key={f.id} className="flex items-center justify-between rounded-md border border-border/60 bg-card/40 px-2 py-1 text-xs">
-                      <span>{f.name} <span className="text-muted-foreground">· {f.type}</span></span>
-                      <Button size="icon" variant="ghost" className="h-6 w-6"
-                        onClick={() => setDrawnFeatures(prev => prev.filter(x => x.id !== f.id))}>
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </TabsContent>
-          </Tabs>
-        </aside>
+        {/* Desktop sidebar */}
+        {!isMobile && (
+          <aside className="hidden w-full overflow-y-auto border-r border-border/60 bg-sidebar/70 backdrop-blur-xl lg:block lg:w-[380px]">
+            {Panel}
+          </aside>
+        )}
 
         {/* Map */}
-        <main className="relative min-h-[60vh] flex-1">
+        <main className="relative min-h-0 flex-1">
           <Suspense fallback={
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading map…
             </div>
           }>
             <CampusMap
-              showGrid={showGrid}
+              showGrid={isAdmin && showGrid}
+              theme={theme}
               selectedBuilding={selectedBuilding}
               userLocation={userLocation}
               route={routeInfo?.coords ?? null}
-              drawMode={drawMode}
+              drawMode={isAdmin ? drawMode : "none"}
               drawnFeatures={drawnFeatures}
               pendingDraw={pendingDraw}
               onMapClick={onMapClick}
@@ -527,29 +818,121 @@ function Index() {
             />
           </Suspense>
 
-          {/* Floating ETA pill on map */}
+          {/* Floating ETA pill */}
           {routeInfo && destination && (
-            <div className="pointer-events-none absolute left-1/2 top-4 z-[1000] -translate-x-1/2">
-              <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-border/60 bg-card/80 px-4 py-2 shadow-[0_10px_40px_-10px_oklch(0_0_0_/_0.6)] backdrop-blur-xl">
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/20 text-primary">
-                  <Navigation className="h-3.5 w-3.5" />
+            <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] w-[min(95%,420px)] -translate-x-1/2 px-2">
+              <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-border/60 bg-card/85 px-3 py-2 shadow-lg backdrop-blur-xl">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-primary">
+                  {routeInfo.steps[0] ? <StepIcon icon={routeInfo.steps[0].icon} /> : <Navigation className="h-4 w-4" />}
                 </div>
-                <div className="text-xs">
-                  <div className="font-semibold tabular-nums">
-                    {fmtDuration(remaining)} <span className="text-muted-foreground">to {destination.name}</span>
+                <div className="min-w-0 flex-1 text-xs">
+                  <div className="truncate font-semibold tabular-nums">
+                    {fmtDuration(remaining)} <span className="text-muted-foreground">· {fmtDistance(routeInfo.distance)}</span>
                   </div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {routeInfo.distance < 1000 ? `${Math.round(routeInfo.distance)} m` : `${(routeInfo.distance / 1000).toFixed(2)} km`} · arrive {arrival?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {routeInfo.steps[0]?.instruction ?? destination.name}
                   </div>
                 </div>
-                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={clearRoute}>
+                <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={clearRoute}>
                   <X className="h-3.5 w-3.5" />
                 </Button>
               </div>
             </div>
           )}
+
+          {/* Mobile bottom sheet trigger */}
+          {isMobile && (
+            <div className="safe-bottom pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex justify-center p-3">
+              <Sheet open={mobilePanel} onOpenChange={setMobilePanel}>
+                <SheetTrigger asChild>
+                  <Button className="pointer-events-auto h-12 w-full max-w-md rounded-2xl shadow-xl">
+                    <Navigation className="h-4 w-4" /> Open navigator
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="bottom" className="h-[82vh] overflow-y-auto rounded-t-3xl bg-background/95 p-0 backdrop-blur-xl">
+                  <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-muted-foreground/30" />
+                  <div className="pb-6">{Panel}</div>
+                </SheetContent>
+              </Sheet>
+            </div>
+          )}
         </main>
       </div>
+
+      {/* Review dialog */}
+      <Dialog open={!!reviewFor} onOpenChange={(o) => !o && setReviewFor(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>How was your trip to {reviewFor?.name}?</DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground">
+            Your feedback helps improve routing accuracy and recommendations.
+          </p>
+          <div className="flex justify-center gap-1 py-2">
+            {[1, 2, 3, 4, 5].map(n => (
+              <button key={n} onClick={() => setReviewRating(n)} className="p-1">
+                <Star className={`h-7 w-7 transition ${n <= reviewRating ? "fill-primary text-primary" : "text-muted-foreground/40"}`} />
+              </button>
+            ))}
+          </div>
+          <Textarea
+            placeholder="Anything we should know? (optional)"
+            value={reviewComment}
+            onChange={(e) => setReviewComment(e.target.value)}
+            rows={3}
+          />
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="ghost" onClick={() => setReviewFor(null)}>Skip</Button>
+            <Button onClick={submitReview}>Submit review</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+/* ---------------- helpers ---------------- */
+
+function Stat({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
+  return (
+    <div className="rounded-lg bg-background/40 p-2 text-center">
+      <div className="mx-auto flex justify-center text-primary">{icon}</div>
+      <div className="mt-1 truncate text-sm font-semibold tabular-nums">{value}</div>
+      <div className="text-[10px] text-muted-foreground">{label}</div>
+    </div>
+  );
+}
+
+function timeAgo(ts: number): string {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return "just now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `${d}d ago`;
+  return new Date(ts).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function groupHistory(items: HistoryEntry[]): [string, HistoryEntry[]][] {
+  const today: HistoryEntry[] = [];
+  const yesterday: HistoryEntry[] = [];
+  const week: HistoryEntry[] = [];
+  const older: HistoryEntry[] = [];
+  const now = new Date();
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  for (const e of items) {
+    const diff = startOfDay - new Date(e.ts).setHours(0, 0, 0, 0);
+    if (diff <= 0) today.push(e);
+    else if (diff <= 86400_000) yesterday.push(e);
+    else if (diff <= 7 * 86400_000) week.push(e);
+    else older.push(e);
+  }
+  const out: [string, HistoryEntry[]][] = [];
+  if (today.length) out.push(["Today", today]);
+  if (yesterday.length) out.push(["Yesterday", yesterday]);
+  if (week.length) out.push(["This week", week]);
+  if (older.length) out.push(["Earlier", older]);
+  return out;
 }

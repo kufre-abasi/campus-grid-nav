@@ -41,39 +41,80 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* Bolt-like dark, smooth, slightly bluish palette */
+/* Light theme (default) */
 :root {
   --radius: 0.75rem;
-  --background: oklch(0.18 0.015 260);
+  --background: oklch(0.985 0.003 250);
+  --foreground: oklch(0.18 0.02 260);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.02 260);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.02 260);
+  --primary: oklch(0.6 0.18 245);
+  --primary-foreground: oklch(0.98 0 0);
+  --secondary: oklch(0.96 0.01 250);
+  --secondary-foreground: oklch(0.2 0.02 260);
+  --muted: oklch(0.95 0.008 250);
+  --muted-foreground: oklch(0.5 0.02 255);
+  --accent: oklch(0.93 0.04 230);
+  --accent-foreground: oklch(0.2 0.02 260);
+  --destructive: oklch(0.62 0.22 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.18 0.02 260 / 10%);
+  --input: oklch(0.18 0.02 260 / 12%);
+  --ring: oklch(0.6 0.18 245);
+  --sidebar: oklch(0.99 0.003 250);
+  --sidebar-foreground: oklch(0.18 0.02 260);
+  --sidebar-primary: oklch(0.6 0.18 245);
+  --sidebar-primary-foreground: oklch(0.98 0 0);
+  --sidebar-accent: oklch(0.96 0.01 250);
+  --sidebar-accent-foreground: oklch(0.2 0.02 260);
+  --sidebar-border: oklch(0.18 0.02 260 / 10%);
+  --sidebar-ring: oklch(0.6 0.18 245);
+
+  --gradient-glow: radial-gradient(900px circle at 15% -10%, oklch(0.6 0.18 245 / 0.12), transparent 55%);
+  --shadow-glow: 0 10px 40px -12px oklch(0.6 0.18 245 / 0.35);
+
+  --pulse-color: 0.6 0.18 245;
+  --map-bg: oklch(0.96 0.005 250);
+  --map-tile-filter: none;
+}
+
+/* Dark theme overrides */
+.dark {
+  --background: oklch(0.16 0.015 260);
   --foreground: oklch(0.97 0.005 250);
-  --card: oklch(0.22 0.018 260);
+  --card: oklch(0.21 0.018 260);
   --card-foreground: oklch(0.97 0.005 250);
-  --popover: oklch(0.22 0.018 260);
+  --popover: oklch(0.21 0.018 260);
   --popover-foreground: oklch(0.97 0.005 250);
-  --primary: oklch(0.72 0.17 200);
+  --primary: oklch(0.74 0.16 200);
   --primary-foreground: oklch(0.15 0.02 260);
-  --secondary: oklch(0.27 0.02 260);
+  --secondary: oklch(0.26 0.02 260);
   --secondary-foreground: oklch(0.97 0.005 250);
-  --muted: oklch(0.26 0.018 260);
-  --muted-foreground: oklch(0.7 0.02 255);
+  --muted: oklch(0.25 0.018 260);
+  --muted-foreground: oklch(0.72 0.02 255);
   --accent: oklch(0.32 0.04 235);
   --accent-foreground: oklch(0.97 0.005 250);
   --destructive: oklch(0.65 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 10%);
-  --ring: oklch(0.72 0.17 200);
-  --sidebar: oklch(0.2 0.015 260);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.74 0.16 200);
+  --sidebar: oklch(0.19 0.015 260);
   --sidebar-foreground: oklch(0.97 0.005 250);
-  --sidebar-primary: oklch(0.72 0.17 200);
+  --sidebar-primary: oklch(0.74 0.16 200);
   --sidebar-primary-foreground: oklch(0.15 0.02 260);
-  --sidebar-accent: oklch(0.27 0.02 260);
+  --sidebar-accent: oklch(0.26 0.02 260);
   --sidebar-accent-foreground: oklch(0.97 0.005 250);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.72 0.17 200);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: oklch(0.74 0.16 200);
 
-  --gradient-glow: radial-gradient(800px circle at 20% 0%, oklch(0.72 0.17 200 / 0.18), transparent 50%);
-  --shadow-glow: 0 10px 40px -10px oklch(0.72 0.17 200 / 0.45);
+  --gradient-glow: radial-gradient(800px circle at 20% 0%, oklch(0.74 0.16 200 / 0.2), transparent 50%);
+  --shadow-glow: 0 10px 40px -10px oklch(0.74 0.16 200 / 0.45);
+
+  --pulse-color: 0.74 0.16 200;
+  --map-bg: oklch(0.16 0.015 260);
 }
 
 @layer base {
@@ -87,42 +128,40 @@
     -webkit-font-smoothing: antialiased;
   }
   ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-thumb { background: oklch(1 0 0 / 0.08); border-radius: 8px; }
-  ::-webkit-scrollbar-thumb:hover { background: oklch(1 0 0 / 0.16); }
+  ::-webkit-scrollbar-thumb { background: oklch(0.5 0 0 / 0.18); border-radius: 8px; }
+  ::-webkit-scrollbar-thumb:hover { background: oklch(0.5 0 0 / 0.3); }
 }
 
-/* Leaflet styling: blend with dark theme */
-.leaflet-container {
-  font-family: inherit;
-  background: oklch(0.16 0.015 260) !important;
-}
+/* Leaflet blend */
+.leaflet-container { font-family: inherit; background: var(--map-bg) !important; }
 .leaflet-control-zoom a,
 .leaflet-control-attribution {
-  background: oklch(0.22 0.018 260) !important;
-  color: oklch(0.95 0.005 250) !important;
-  border-color: oklch(1 0 0 / 0.1) !important;
+  background: var(--color-card) !important;
+  color: var(--color-foreground) !important;
+  border-color: var(--color-border) !important;
 }
-.leaflet-control-attribution a { color: oklch(0.75 0.12 200) !important; }
+.leaflet-control-attribution a { color: var(--color-primary) !important; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip {
-  background: oklch(0.22 0.018 260) !important;
-  color: oklch(0.97 0.005 250) !important;
-  border-radius: 10px !important;
-  box-shadow: 0 8px 30px oklch(0 0 0 / 0.4) !important;
+  background: var(--color-card) !important;
+  color: var(--color-foreground) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 40px oklch(0 0 0 / 0.25) !important;
 }
 
-/* Pulsing user dot */
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 oklch(0.72 0.17 200 / 0.55); }
-  70% { box-shadow: 0 0 0 16px oklch(0.72 0.17 200 / 0); }
-  100% { box-shadow: 0 0 0 0 oklch(0.72 0.17 200 / 0); }
+  0%   { box-shadow: 0 0 0 0 oklch(var(--pulse-color) / 0.55); }
+  70%  { box-shadow: 0 0 0 18px oklch(var(--pulse-color) / 0); }
+  100% { box-shadow: 0 0 0 0 oklch(var(--pulse-color) / 0); }
 }
 .user-dot {
   width: 16px; height: 16px; border-radius: 9999px;
-  background: oklch(0.72 0.17 200);
+  background: oklch(var(--pulse-color));
   border: 2px solid white;
   animation: pulse-ring 1.8s infinite;
 }
 
-/* Animated route dash */
 @keyframes dash-flow { to { stroke-dashoffset: -40; } }
 .route-line { animation: dash-flow 1.2s linear infinite; }
+
+/* Safe area for mobile bottom sheet */
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0); }
