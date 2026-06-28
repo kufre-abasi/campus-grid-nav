@@ -886,10 +886,10 @@ function Index() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>How was your trip to {reviewFor?.name}?</DialogTitle>
+            <DialogDescription className="text-xs">
+              Your feedback helps improve routing accuracy and recommendations.
+            </DialogDescription>
           </DialogHeader>
-          <p className="text-xs text-muted-foreground">
-            Your feedback helps improve routing accuracy and recommendations.
-          </p>
           <div className="flex justify-center gap-1 py-2">
             {[1, 2, 3, 4, 5].map(n => (
               <button key={n} onClick={() => setReviewRating(n)} className="p-1">
