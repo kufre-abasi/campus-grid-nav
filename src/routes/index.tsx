@@ -8,8 +8,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import {
   BUILDINGS, GRIDS, CAMPUS_CENTER, findGridByCoord,
   type Building, type Grid,
@@ -353,6 +354,18 @@ function Index() {
     if (isMobile) setMobilePanel(false);
   }
 
+  async function navigateToCoord(lat: number, lng: number, prof: RouteProfile = profile) {
+    const grid = findGridByCoord(lat, lng);
+    const pseudo: Building = {
+      id: `pin-${Date.now()}`,
+      name: grid ? `Pin in ${grid.geocode}` : "Dropped pin",
+      category: "Custom pin",
+      lat, lng,
+      gridId: grid?.id ?? "",
+    };
+    await navigateTo(pseudo, prof);
+  }
+
   function finishTrip() {
     if (destination) setReviewFor(destination);
     clearRoute();
@@ -373,10 +386,15 @@ function Index() {
   }
 
   function onMapClick(lat: number, lng: number) {
-    if (!isAdmin || drawMode === "none") return;
-    if (drawMode === "point") setPendingDraw([[lat, lng]]);
-    else setPendingDraw(prev => [...prev, [lat, lng]]);
+    if (isAdmin && drawMode !== "none") {
+      if (drawMode === "point") setPendingDraw([[lat, lng]]);
+      else setPendingDraw(prev => [...prev, [lat, lng]]);
+      return;
+    }
+    // Normal mode: drop-a-pin navigation, Google-style
+    navigateToCoord(lat, lng);
   }
+
 
   function saveFeature() {
     if (pendingDraw.length === 0 || drawMode === "none") return;
@@ -850,6 +868,10 @@ function Index() {
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="bottom" className="h-[82vh] overflow-y-auto rounded-t-3xl bg-background/95 p-0 backdrop-blur-xl">
+                  <VisuallyHidden>
+                    <SheetTitle>Navigator</SheetTitle>
+                    <SheetDescription>Search, navigate, view history and reverse geocode.</SheetDescription>
+                  </VisuallyHidden>
                   <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-muted-foreground/30" />
                   <div className="pb-6">{Panel}</div>
                 </SheetContent>
@@ -864,10 +886,10 @@ function Index() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>How was your trip to {reviewFor?.name}?</DialogTitle>
+            <DialogDescription className="text-xs">
+              Your feedback helps improve routing accuracy and recommendations.
+            </DialogDescription>
           </DialogHeader>
-          <p className="text-xs text-muted-foreground">
-            Your feedback helps improve routing accuracy and recommendations.
-          </p>
           <div className="flex justify-center gap-1 py-2">
             {[1, 2, 3, 4, 5].map(n => (
               <button key={n} onClick={() => setReviewRating(n)} className="p-1">
