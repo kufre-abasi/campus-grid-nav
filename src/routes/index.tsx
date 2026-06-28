@@ -354,6 +354,18 @@ function Index() {
     if (isMobile) setMobilePanel(false);
   }
 
+  async function navigateToCoord(lat: number, lng: number, prof: RouteProfile = profile) {
+    const grid = findGridByCoord(lat, lng);
+    const pseudo: Building = {
+      id: `pin-${Date.now()}`,
+      name: grid ? `Pin in ${grid.geocode}` : "Dropped pin",
+      category: "Custom pin",
+      lat, lng,
+      gridId: grid?.id ?? "",
+    };
+    await navigateTo(pseudo, prof);
+  }
+
   function finishTrip() {
     if (destination) setReviewFor(destination);
     clearRoute();
@@ -374,10 +386,15 @@ function Index() {
   }
 
   function onMapClick(lat: number, lng: number) {
-    if (!isAdmin || drawMode === "none") return;
-    if (drawMode === "point") setPendingDraw([[lat, lng]]);
-    else setPendingDraw(prev => [...prev, [lat, lng]]);
+    if (isAdmin && drawMode !== "none") {
+      if (drawMode === "point") setPendingDraw([[lat, lng]]);
+      else setPendingDraw(prev => [...prev, [lat, lng]]);
+      return;
+    }
+    // Normal mode: drop-a-pin navigation, Google-style
+    navigateToCoord(lat, lng);
   }
+
 
   function saveFeature() {
     if (pendingDraw.length === 0 || drawMode === "none") return;
