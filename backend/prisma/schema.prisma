@@ -1,0 +1,195 @@
+// Prisma schema for GeoGrid Campus.
+// Geometry columns use the postgis extension; Prisma stores them as Unsupported.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+enum Role {
+  USER
+  EDITOR
+  ADMIN
+}
+
+enum RouteProfile {
+  foot
+  bike
+  car
+}
+
+enum FeatureType {
+  POINT
+  LINE
+  POLYGON
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String?
+  googleId      String?        @unique
+  displayName   String?
+  avatarUrl     String?
+  role          Role           @default(USER)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  refreshTokens RefreshToken[]
+  history       HistoryEntry[]
+  savedRoutes   SavedRoute[]
+  reviews       Review[]
+  routes        Route[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Campus {
+  id         String     @id @default(cuid())
+  name       String
+  centerLat  Float
+  centerLng  Float
+  gridRows   Int        @default(10)
+  gridCols   Int        @default(10)
+  gridSizeM  Int        @default(50)
+  grids      Grid[]
+  buildings  Building[]
+  features   Feature[]
+}
+
+model Grid {
+  id         String     @id @default(cuid())
+  campus     Campus     @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  campusId   String
+  geocode    String     // e.g. "SQ42"
+  row        Int
+  col        Int
+  centerLat  Float
+  centerLng  Float
+  // Stored as POLYGON in PostGIS via raw migration.
+  buildings  Building[]
+
+  @@unique([campusId, geocode])
+}
+
+model Building {
+  id         String   @id @default(cuid())
+  campus     Campus   @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  campusId   String
+  grid       Grid?    @relation(fields: [gridId], references: [id])
+  gridId     String?
+  name       String
+  category   String
+  lat        Float
+  lng        Float
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  history    HistoryEntry[]
+  savedRoutes SavedRoute[]
+  reviews    Review[]
+  routes     Route[]
+}
+
+model Feature {
+  id         String      @id @default(cuid())
+  campus     Campus      @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  campusId   String
+  type       FeatureType
+  name       String
+  category   String
+  geojson    Json
+  createdBy  String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+}
+
+model Route {
+  id             String       @id @default(cuid())
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId         String?
+  originLat      Float
+  originLng      Float
+  destBuilding   Building?    @relation(fields: [destBuildingId], references: [id], onDelete: SetNull)
+  destBuildingId String?
+  destLat        Float
+  destLng        Float
+  profile        RouteProfile
+  distanceM      Float
+  durationS      Float
+  polyline       Json
+  source         String       // "osrm" | "fallback" | "cache"
+  createdAt      DateTime     @default(now())
+  reviews        Review[]
+
+  @@index([userId, createdAt])
+  @@index([destBuildingId])
+}
+
+model SavedRoute {
+  id             String       @id @default(cuid())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  name           String
+  destBuilding   Building?    @relation(fields: [destBuildingId], references: [id], onDelete: SetNull)
+  destBuildingId String?
+  profile        RouteProfile
+  createdAt      DateTime     @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model HistoryEntry {
+  id         String   @id @default(cuid())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  building   Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+  buildingId String?
+  geocode    String?
+  lat        Float
+  lng        Float
+  ts         DateTime @default(now())
+
+  @@index([userId, ts])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  building  Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+  buildingId String?
+  route     Route?   @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  routeId   String?
+  rating    Int      // 1..5
+  comment   String?
+  ts        DateTime @default(now())
+
+  @@index([buildingId])
+  @@index([userId, ts])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  diff      Json?
+  ts        DateTime @default(now())
+
+  @@index([entity, ts])
+}
