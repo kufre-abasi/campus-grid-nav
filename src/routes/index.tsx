@@ -868,6 +868,10 @@ function Index() {
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="bottom" className="h-[82vh] overflow-y-auto rounded-t-3xl bg-background/95 p-0 backdrop-blur-xl">
+                  <VisuallyHidden>
+                    <SheetTitle>Navigator</SheetTitle>
+                    <SheetDescription>Search, navigate, view history and reverse geocode.</SheetDescription>
+                  </VisuallyHidden>
                   <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-muted-foreground/30" />
                   <div className="pb-6">{Panel}</div>
                 </SheetContent>
