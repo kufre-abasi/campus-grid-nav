@@ -216,6 +216,8 @@ function Index() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [showSteps, setShowSteps] = useState(false);
+  const [tappedPin, setTappedPin] = useState<{ lat: number; lng: number; geocode?: string } | null>(null);
+
 
   // Load persisted
   useEffect(() => {
@@ -391,9 +393,11 @@ function Index() {
       else setPendingDraw(prev => [...prev, [lat, lng]]);
       return;
     }
-    // Normal mode: drop-a-pin navigation, Google-style
-    navigateToCoord(lat, lng);
+    // Google-style: drop a pin and let the user decide what to do next.
+    const grid = findGridByCoord(lat, lng);
+    setTappedPin({ lat, lng, geocode: grid?.geocode });
   }
+
 
 
   function saveFeature() {
@@ -858,16 +862,44 @@ function Index() {
             </div>
           )}
 
+          {/* Tapped-pin action card (Google-style) */}
+          {tappedPin && !routeInfo && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-20 z-[1100] flex justify-center px-3 lg:bottom-6">
+              <Card className="pointer-events-auto w-full max-w-sm border-border/60 bg-card/90 p-3 shadow-xl backdrop-blur-xl">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+                    <MapPin className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1 text-sm">
+                    <div className="font-medium">{tappedPin.geocode ? `Dropped pin · ${tappedPin.geocode}` : "Dropped pin"}</div>
+                    <div className="truncate text-xs text-muted-foreground tabular-nums">
+                      {tappedPin.lat.toFixed(5)}, {tappedPin.lng.toFixed(5)}
+                    </div>
+                  </div>
+                  <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={() => setTappedPin(null)}>
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setTappedPin(null)}>Cancel</Button>
+                  <Button size="sm" onClick={() => { const p = tappedPin; setTappedPin(null); navigateToCoord(p.lat, p.lng); }}>
+                    <Navigation className="h-4 w-4" /> Directions
+                  </Button>
+                </div>
+              </Card>
+            </div>
+          )}
+
           {/* Mobile bottom sheet trigger */}
           {isMobile && (
-            <div className="safe-bottom pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex justify-center p-3">
+            <div className="safe-bottom pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center p-3">
               <Sheet open={mobilePanel} onOpenChange={setMobilePanel}>
                 <SheetTrigger asChild>
                   <Button className="pointer-events-auto h-12 w-full max-w-md rounded-2xl shadow-xl">
                     <Navigation className="h-4 w-4" /> Open navigator
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="bottom" className="h-[82vh] overflow-y-auto rounded-t-3xl bg-background/95 p-0 backdrop-blur-xl">
+                <SheetContent side="bottom" className="z-[2000] h-[82vh] overflow-y-auto rounded-t-3xl bg-background/95 p-0 backdrop-blur-xl">
                   <VisuallyHidden>
                     <SheetTitle>Navigator</SheetTitle>
                     <SheetDescription>Search, navigate, view history and reverse geocode.</SheetDescription>
@@ -878,6 +910,7 @@ function Index() {
               </Sheet>
             </div>
           )}
+
         </main>
       </div>
 
