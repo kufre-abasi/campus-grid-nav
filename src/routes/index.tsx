@@ -216,6 +216,8 @@ function Index() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [showSteps, setShowSteps] = useState(false);
+  const [tappedPin, setTappedPin] = useState<{ lat: number; lng: number; geocode?: string } | null>(null);
+
 
   // Load persisted
   useEffect(() => {
