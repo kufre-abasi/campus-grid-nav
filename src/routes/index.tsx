@@ -732,14 +732,25 @@ function Index() {
         </div>
         <Button className="w-full" onClick={reverseLookup}>Lookup grid cell</Button>
         {revResult ? (
-          <Card className="border-border/60 bg-card/70 p-3 text-sm">
+          <Card className="border-border/60 bg-card/70 p-3 text-sm space-y-2">
             <div className="font-medium">{revResult.geocode}</div>
             <div className="text-xs text-muted-foreground">
               Center: {revResult.centerLat.toFixed(5)}, {revResult.centerLng.toFixed(5)}
             </div>
+            <Button size="sm" className="w-full" onClick={() => navigateToCoord(parseFloat(revLat), parseFloat(revLng))}>
+              <Navigation className="mr-2 h-3.5 w-3.5" /> Navigate here
+            </Button>
           </Card>
-        ) : revLat && revLng ? (
-          <p className="text-xs text-muted-foreground">Coordinate is outside the campus grid.</p>
+        ) : revLat && revLng && !Number.isNaN(parseFloat(revLat)) && !Number.isNaN(parseFloat(revLng)) ? (
+          <Card className="border-border/60 bg-card/70 p-3 text-sm space-y-2">
+            <div className="font-medium">Off-grid coordinate</div>
+            <div className="text-xs text-muted-foreground">
+              {parseFloat(revLat).toFixed(5)}, {parseFloat(revLng).toFixed(5)} — outside the admin grid, but still navigable.
+            </div>
+            <Button size="sm" className="w-full" onClick={() => navigateToCoord(parseFloat(revLat), parseFloat(revLng))}>
+              <Navigation className="mr-2 h-3.5 w-3.5" /> Navigate here
+            </Button>
+          </Card>
         ) : null}
         <p className="text-xs text-muted-foreground">Tip: try {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}</p>
       </TabsContent>
