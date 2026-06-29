@@ -391,9 +391,11 @@ function Index() {
       else setPendingDraw(prev => [...prev, [lat, lng]]);
       return;
     }
-    // Normal mode: drop-a-pin navigation, Google-style
-    navigateToCoord(lat, lng);
+    // Google-style: drop a pin and let the user decide what to do next.
+    const grid = findGridByCoord(lat, lng);
+    setTappedPin({ lat, lng, geocode: grid?.geocode });
   }
+
 
 
   function saveFeature() {
