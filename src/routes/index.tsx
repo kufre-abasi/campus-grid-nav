@@ -319,20 +319,27 @@ function Index() {
     ];
   }, [query]);
 
-  function detectLocation() {
+  function detectLocation(): Promise<[number, number] | null> {
     setGeoError(null);
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setUserLocation(CAMPUS_CENTER);
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setUserLocation([pos.coords.latitude, pos.coords.longitude]),
-      () => {
-        setGeoError("Location unavailable — using campus center.");
-        setUserLocation(CAMPUS_CENTER);
-      },
-      { enableHighAccuracy: true, timeout: 8000 },
-    );
+    return new Promise((resolve) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        setGeoError("Geolocation unsupported on this device.");
+        resolve(null);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc: [number, number] = [pos.coords.latitude, pos.coords.longitude];
+          setUserLocation(loc);
+          resolve(loc);
+        },
+        () => {
+          setGeoError("Location permission denied or unavailable. Tap the map to drop a start pin, or enable location.");
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 8000 },
+      );
+    });
   }
 
   async function navigateTo(b: Building, prof: RouteProfile = profile) {
@@ -340,8 +347,12 @@ function Index() {
     setSelectedGrid(GRIDS.find(g => g.id === b.gridId) ?? null);
     setDestination(b);
     setProfile(prof);
-    const origin = userLocation ?? CAMPUS_CENTER;
-    if (!userLocation) setUserLocation(CAMPUS_CENTER);
+    let origin = userLocation;
+    if (!origin) origin = await detectLocation();
+    if (!origin) {
+      setGeoError("Cannot start route without your location. Allow location access and try again.");
+      return;
+    }
     setRouteLoading(true);
     setRouteInfo(null);
     const info = await fetchRoute(origin, [b.lat, b.lng], prof);
@@ -360,8 +371,8 @@ function Index() {
     const grid = findGridByCoord(lat, lng);
     const pseudo: Building = {
       id: `pin-${Date.now()}`,
-      name: grid ? `Pin in ${grid.geocode}` : "Dropped pin",
-      category: "Custom pin",
+      name: grid ? `Pin in ${grid.geocode}` : `Pin ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      category: grid ? "Custom pin" : "Off-grid pin",
       lat, lng,
       gridId: grid?.id ?? "",
     };
@@ -721,14 +732,25 @@ function Index() {
         </div>
         <Button className="w-full" onClick={reverseLookup}>Lookup grid cell</Button>
         {revResult ? (
-          <Card className="border-border/60 bg-card/70 p-3 text-sm">
+          <Card className="border-border/60 bg-card/70 p-3 text-sm space-y-2">
             <div className="font-medium">{revResult.geocode}</div>
             <div className="text-xs text-muted-foreground">
               Center: {revResult.centerLat.toFixed(5)}, {revResult.centerLng.toFixed(5)}
             </div>
+            <Button size="sm" className="w-full" onClick={() => navigateToCoord(parseFloat(revLat), parseFloat(revLng))}>
+              <Navigation className="mr-2 h-3.5 w-3.5" /> Navigate here
+            </Button>
           </Card>
-        ) : revLat && revLng ? (
-          <p className="text-xs text-muted-foreground">Coordinate is outside the campus grid.</p>
+        ) : revLat && revLng && !Number.isNaN(parseFloat(revLat)) && !Number.isNaN(parseFloat(revLng)) ? (
+          <Card className="border-border/60 bg-card/70 p-3 text-sm space-y-2">
+            <div className="font-medium">Off-grid coordinate</div>
+            <div className="text-xs text-muted-foreground">
+              {parseFloat(revLat).toFixed(5)}, {parseFloat(revLng).toFixed(5)} — outside the admin grid, but still navigable.
+            </div>
+            <Button size="sm" className="w-full" onClick={() => navigateToCoord(parseFloat(revLat), parseFloat(revLng))}>
+              <Navigation className="mr-2 h-3.5 w-3.5" /> Navigate here
+            </Button>
+          </Card>
         ) : null}
         <p className="text-xs text-muted-foreground">Tip: try {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}</p>
       </TabsContent>
