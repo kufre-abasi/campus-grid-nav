@@ -825,10 +825,11 @@ function Index() {
             <Shield className="h-4 w-4" />
           </Button>
           {isAdmin && (
-            <Button size="sm" variant={showGrid ? "default" : "outline"} className="hidden sm:inline-flex" onClick={() => setShowGrid(s => !s)}>
-              <Grid3x3 className="h-4 w-4" /> Grid
+            <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
+              <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
             </Button>
           )}
+
         </div>
       </header>
 
