@@ -57,22 +57,59 @@ function ClickHandler({ onMapClick }: { onMapClick: (lat: number, lng: number) =
   return null;
 }
 
+/**
+ * One-shot fly: only re-centers when the target identity changes.
+ * After the initial fly, the user can pan/zoom freely without being snapped back.
+ */
 function FlyTo({ target }: { target: [number, number] | null }) {
   const map = useMap();
-  useEffect(() => { if (target) map.flyTo(target, 19, { duration: 0.9 }); }, [target, map]);
+  const last = useRef<string>("");
+  useEffect(() => {
+    if (!target) return;
+    const sig = `${target[0].toFixed(6)},${target[1].toFixed(6)}`;
+    if (sig === last.current) return;
+    last.current = sig;
+    map.flyTo(target, 19, { duration: 0.9 });
+  }, [target, map]);
   return null;
 }
 
+/**
+ * One-shot fit: frames a route only when its endpoints change. User stays in
+ * control of pan/zoom thereafter (Google-Maps-style flexible viewport).
+ */
 function FitRoute({ route }: { route: [number, number][] | null }) {
   const map = useMap();
+  const last = useRef<string>("");
   useEffect(() => {
-    if (route && route.length > 1) {
-      const bounds = L.latLngBounds(route as [number, number][]);
-      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 19 });
-    }
+    if (!route || route.length < 2) return;
+    const a = route[0], b = route[route.length - 1];
+    const sig = `${a[0].toFixed(5)},${a[1].toFixed(5)}|${b[0].toFixed(5)},${b[1].toFixed(5)}|${route.length}`;
+    if (sig === last.current) return;
+    last.current = sig;
+    const bounds = L.latLngBounds(route as [number, number][]);
+    map.fitBounds(bounds, { padding: [60, 60], maxZoom: 19 });
   }, [route, map]);
   return null;
 }
+
+/** Floating recenter button — appears whenever there is a known anchor. */
+function RecenterControl({ anchor }: { anchor: [number, number] | null }) {
+  const map = useMap();
+  if (!anchor) return null;
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); map.flyTo(anchor, Math.max(map.getZoom(), 18), { duration: 0.6 }); }}
+      className="absolute bottom-24 right-3 z-[600] grid h-11 w-11 place-items-center rounded-full border border-border/60 bg-card/90 text-foreground shadow-lg backdrop-blur-xl transition hover:bg-card lg:bottom-6"
+      title="Re-center"
+      aria-label="Re-center map"
+    >
+      <Crosshair className="h-4 w-4" />
+    </button>
+  );
+}
+
 
 export default function CampusMap(props: Props) {
   const {
