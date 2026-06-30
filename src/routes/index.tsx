@@ -546,7 +546,7 @@ function Index() {
           if (b) navigateTo(b);
         }}>
           <SelectTrigger className="bg-secondary/40 border-border/60"><SelectValue placeholder="Choose destination" /></SelectTrigger>
-          <SelectContent>
+          <SelectContent className="z-[2200]">
             {BUILDINGS.map(b => (
               <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
             ))}
