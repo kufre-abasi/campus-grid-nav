@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import {
-  BUILDINGS, GRIDS, CAMPUS_CENTER, findGridByCoord,
+  BUILDINGS, GRIDS, GRID_SIZE_M, CAMPUS_CENTER, findGridByCoord,
   type Building, type Grid,
 } from "@/lib/campus-data";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
@@ -546,7 +546,7 @@ function Index() {
           if (b) navigateTo(b);
         }}>
           <SelectTrigger className="bg-secondary/40 border-border/60"><SelectValue placeholder="Choose destination" /></SelectTrigger>
-          <SelectContent>
+          <SelectContent className="z-[2200]">
             {BUILDINGS.map(b => (
               <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
             ))}
@@ -762,6 +762,21 @@ function Index() {
             <Label className="text-xs uppercase tracking-wider text-muted-foreground">GIS Editing (Admin)</Label>
             <Badge variant="secondary" className="bg-primary/15 text-primary">admin</Badge>
           </div>
+
+          {/* Quick footpath tools */}
+          <div className="rounded-lg border border-border/60 bg-card/60 p-2.5 space-y-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Footpath tools</div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="sm" variant="outline" onClick={() => { setDrawMode("line"); setFeatureCategory("Footpath"); setPendingDraw([]); }}>
+                <RouteIcon className="h-4 w-4" /> New footpath
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => { setDrawMode("point"); setFeatureCategory("Waypoint"); setPendingDraw([]); }}>
+                <MapPin className="h-4 w-4" /> Waypoint
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">Tap the map to add vertices, then save.</p>
+          </div>
+
           <div className="grid grid-cols-3 gap-2">
             {(["point", "line", "polygon"] as DrawMode[]).map(m => (
               <Button key={m} size="sm" variant={drawMode === m ? "default" : "outline"}
@@ -787,7 +802,7 @@ function Index() {
               <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Saved ({drawnFeatures.length})</div>
               {drawnFeatures.map(f => (
                 <div key={f.id} className="flex items-center justify-between rounded-md border border-border/60 bg-card/60 px-2 py-1 text-xs">
-                  <span>{f.name} <span className="text-muted-foreground">· {f.type}</span></span>
+                  <span className="truncate">{f.name} <span className="text-muted-foreground">· {f.type} · {f.category}</span></span>
                   <Button size="icon" variant="ghost" className="h-6 w-6"
                     onClick={() => setDrawnFeatures(prev => prev.filter(x => x.id !== f.id))}>
                     <Trash2 className="h-3 w-3" />
@@ -796,6 +811,38 @@ function Index() {
               ))}
             </div>
           )}
+
+          {/* Grid editor */}
+          <div className="rounded-lg border border-border/60 bg-card/60 p-2.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Grid editor</div>
+              <Button size="sm" variant={showGrid ? "default" : "outline"} className="h-7" onClick={() => setShowGrid(s => !s)}>
+                <Grid3x3 className="h-3.5 w-3.5" /> {showGrid ? "Hide" : "Show"}
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {GRIDS.length} cells · {GRID_SIZE_M}m × {GRID_SIZE_M}m · centered at {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}.
+            </p>
+            <div className="max-h-44 overflow-y-auto rounded-md border border-border/60 bg-background/40">
+              <table className="w-full text-[11px]">
+                <thead className="sticky top-0 bg-card/80 text-muted-foreground">
+                  <tr><th className="px-2 py-1 text-left">Cell</th><th className="px-2 py-1 text-left">Row,Col</th><th className="px-2 py-1 text-right">Center</th></tr>
+                </thead>
+                <tbody>
+                  {GRIDS.slice(0, 25).map(g => (
+                    <tr key={g.id} className="cursor-pointer border-t border-border/40 hover:bg-primary/10"
+                      onClick={() => { setSelectedGrid(g); setSelectedBuilding(null); }}>
+                      <td className="px-2 py-1 font-medium">{g.geocode}</td>
+                      <td className="px-2 py-1">{g.row + 1},{g.col + 1}</td>
+                      <td className="px-2 py-1 text-right tabular-nums text-muted-foreground">{g.centerLat.toFixed(4)},{g.centerLng.toFixed(4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[10px] text-muted-foreground">Showing first 25 of {GRIDS.length}. Full CRUD ships with backend integration.</p>
+          </div>
+
           <div className="pt-2 text-[11px] text-muted-foreground">
             Admin only. Grid overlay is also exclusive to admins.
           </div>
@@ -866,15 +913,30 @@ function Index() {
           {/* Off-grid / on-grid status chip (top-left of map) */}
           {userLocation && (() => {
             const g = findGridByCoord(userLocation[0], userLocation[1]);
+            let nearest: { geocode: string; dist: number } | null = null;
+            if (!g) {
+              let best = Infinity; let bestG = GRIDS[0];
+              for (const gr of GRIDS) {
+                const d = haversine(userLocation, [gr.centerLat, gr.centerLng]);
+                if (d < best) { best = d; bestG = gr; }
+              }
+              nearest = { geocode: bestG.geocode, dist: best };
+            }
             return (
-              <div className="pointer-events-none absolute left-3 top-3 z-[900]">
-                <div className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-xl ${
+              <div className="pointer-events-none absolute left-3 top-3 z-[900] max-w-[70%]">
+                <div className={`pointer-events-auto inline-flex flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium backdrop-blur-xl ${
                   g
                     ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                     : "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
                 }`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${g ? "bg-emerald-500" : "bg-amber-500"}`} />
-                  {g ? `On grid · ${g.geocode}` : "Off-grid"}
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={`h-1.5 w-1.5 rounded-full ${g ? "bg-emerald-500" : "bg-amber-500"}`} />
+                    {g ? `On grid · ${g.geocode}` : "Off-grid"}
+                  </span>
+                  <span className="text-[10px] opacity-80 tabular-nums">
+                    {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)}
+                    {nearest && ` · ~${fmtDistance(nearest.dist)} to ${nearest.geocode}`}
+                  </span>
                 </div>
               </div>
             );
@@ -933,10 +995,10 @@ function Index() {
 
           {/* Mobile bottom sheet trigger */}
           {isMobile && (
-            <div className="safe-bottom pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center p-3">
+            <div className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-[1200] flex justify-center p-3">
               <Sheet open={mobilePanel} onOpenChange={setMobilePanel}>
                 <SheetTrigger asChild>
-                  <Button className="pointer-events-auto h-12 w-full max-w-md rounded-2xl shadow-xl">
+                  <Button className="pointer-events-auto h-12 w-full max-w-md rounded-2xl shadow-2xl ring-1 ring-border/60">
                     <Navigation className="h-4 w-4" /> Open navigator
                   </Button>
                 </SheetTrigger>
