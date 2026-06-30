@@ -210,6 +210,8 @@ export default function CampusMap(props: Props) {
       <ClickHandler onMapClick={onMapClick} />
       <FlyTo target={flyTarget} />
       <FitRoute route={route} />
+      <RecenterControl anchor={userLocation ?? flyTarget} />
     </MapContainer>
   );
 }
+
