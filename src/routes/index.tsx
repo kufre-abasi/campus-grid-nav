@@ -825,10 +825,11 @@ function Index() {
             <Shield className="h-4 w-4" />
           </Button>
           {isAdmin && (
-            <Button size="sm" variant={showGrid ? "default" : "outline"} className="hidden sm:inline-flex" onClick={() => setShowGrid(s => !s)}>
-              <Grid3x3 className="h-4 w-4" /> Grid
+            <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
+              <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
             </Button>
           )}
+
         </div>
       </header>
 
@@ -861,6 +862,24 @@ function Index() {
               onBuildingClick={(b) => { setSelectedBuilding(b); setSelectedGrid(GRIDS.find(g => g.id === b.gridId) ?? null); }}
             />
           </Suspense>
+
+          {/* Off-grid / on-grid status chip (top-left of map) */}
+          {userLocation && (() => {
+            const g = findGridByCoord(userLocation[0], userLocation[1]);
+            return (
+              <div className="pointer-events-none absolute left-3 top-3 z-[900]">
+                <div className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-xl ${
+                  g
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                }`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${g ? "bg-emerald-500" : "bg-amber-500"}`} />
+                  {g ? `On grid · ${g.geocode}` : "Off-grid"}
+                </div>
+              </div>
+            );
+          })()}
+
 
           {/* Floating ETA pill */}
           {routeInfo && destination && (
