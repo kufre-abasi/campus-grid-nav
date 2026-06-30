@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import {
-  BUILDINGS, GRIDS, CAMPUS_CENTER, findGridByCoord,
+  BUILDINGS, GRIDS, GRID_SIZE_M, CAMPUS_CENTER, findGridByCoord,
   type Building, type Grid,
 } from "@/lib/campus-data";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
