@@ -866,15 +866,30 @@ function Index() {
           {/* Off-grid / on-grid status chip (top-left of map) */}
           {userLocation && (() => {
             const g = findGridByCoord(userLocation[0], userLocation[1]);
+            let nearest: { geocode: string; dist: number } | null = null;
+            if (!g) {
+              let best = Infinity; let bestG = GRIDS[0];
+              for (const gr of GRIDS) {
+                const d = haversine(userLocation, [gr.centerLat, gr.centerLng]);
+                if (d < best) { best = d; bestG = gr; }
+              }
+              nearest = { geocode: bestG.geocode, dist: best };
+            }
             return (
-              <div className="pointer-events-none absolute left-3 top-3 z-[900]">
-                <div className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-xl ${
+              <div className="pointer-events-none absolute left-3 top-3 z-[900] max-w-[70%]">
+                <div className={`pointer-events-auto inline-flex flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium backdrop-blur-xl ${
                   g
                     ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                     : "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
                 }`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${g ? "bg-emerald-500" : "bg-amber-500"}`} />
-                  {g ? `On grid · ${g.geocode}` : "Off-grid"}
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={`h-1.5 w-1.5 rounded-full ${g ? "bg-emerald-500" : "bg-amber-500"}`} />
+                    {g ? `On grid · ${g.geocode}` : "Off-grid"}
+                  </span>
+                  <span className="text-[10px] opacity-80 tabular-nums">
+                    {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)}
+                    {nearest && ` · ~${fmtDistance(nearest.dist)} to ${nearest.geocode}`}
+                  </span>
                 </div>
               </div>
             );
