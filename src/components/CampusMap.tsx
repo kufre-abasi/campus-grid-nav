@@ -125,9 +125,9 @@ export default function CampusMap(props: Props) {
     ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
     : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
 
-  const gridColor = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.5 0.15 245)";
-  const routeColor = theme === "dark" ? "oklch(0.85 0.16 200)" : "oklch(0.55 0.2 250)";
-  const routeHalo = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.6 0.18 245)";
+  const gridColor = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.32 0.06 175)";
+  const routeColor = theme === "dark" ? "oklch(0.85 0.16 200)" : "oklch(0.32 0.06 175)";
+  const routeHalo = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.42 0.07 175)";
 
   return (
     <MapContainer center={CAMPUS_CENTER} zoom={18} className="h-full w-full" zoomControl={false}>
