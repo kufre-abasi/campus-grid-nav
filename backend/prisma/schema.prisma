@@ -1,5 +1,5 @@
-// Prisma schema for GeoGrid Campus.
-// Geometry columns use the postgis extension; Prisma stores them as Unsupported.
+// Prisma schema for GeoGrid Campus SaaS.
+// Multi-tenant: every domain object belongs to an Organization.
 generator client {
   provider = "prisma-client-js"
 }
@@ -14,6 +14,14 @@ enum Role {
   USER
   EDITOR
   ADMIN
+  SUPERADMIN
+}
+
+enum OrgRole {
+  VIEWER
+  EDITOR
+  ADMIN
+  OWNER
 }
 
 enum RouteProfile {
@@ -26,6 +34,19 @@ enum FeatureType {
   POINT
   LINE
   POLYGON
+}
+
+enum ImportKind {
+  GRIDS
+  BUILDINGS
+  FEATURES
+}
+
+enum ImportStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
 }
 
 model User {
@@ -43,6 +64,9 @@ model User {
   savedRoutes   SavedRoute[]
   reviews       Review[]
   routes        Route[]
+  memberships   Membership[]
+  invitesSent   OrgInvite[]    @relation("InviteInviter")
+  importJobs    ImportJob[]
 }
 
 model RefreshToken {
@@ -57,21 +81,73 @@ model RefreshToken {
   @@index([userId])
 }
 
+model Organization {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+  campuses    Campus[]
+  grids       Grid[]
+  buildings   Building[]
+  features    Feature[]
+  invites     OrgInvite[]
+  importJobs  ImportJob[]
+}
+
+model Membership {
+  id       String       @id @default(cuid())
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId    String
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  role     OrgRole      @default(VIEWER)
+  createdAt DateTime    @default(now())
+
+  @@unique([orgId, userId])
+  @@index([userId])
+}
+
+model OrgInvite {
+  id         String       @id @default(cuid())
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId      String
+  email      String
+  role       OrgRole      @default(VIEWER)
+  token      String       @unique
+  invitedBy  User?        @relation("InviteInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  invitedById String?
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([orgId, email])
+}
+
 model Campus {
   id         String     @id @default(cuid())
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId      String
   name       String
   centerLat  Float
   centerLng  Float
   gridRows   Int        @default(10)
   gridCols   Int        @default(10)
   gridSizeM  Int        @default(50)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
   grids      Grid[]
   buildings  Building[]
   features   Feature[]
+
+  @@index([orgId])
 }
 
 model Grid {
   id         String     @id @default(cuid())
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId      String
   campus     Campus     @relation(fields: [campusId], references: [id], onDelete: Cascade)
   campusId   String
   geocode    String     // e.g. "SQ42"
@@ -79,14 +155,21 @@ model Grid {
   col        Int
   centerLat  Float
   centerLng  Float
-  // Stored as POLYGON in PostGIS via raw migration.
+  label      String?
+  notes      String?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
   buildings  Building[]
 
   @@unique([campusId, geocode])
+  @@unique([campusId, row, col])
+  @@index([orgId])
 }
 
 model Building {
   id         String   @id @default(cuid())
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId      String
   campus     Campus   @relation(fields: [campusId], references: [id], onDelete: Cascade)
   campusId   String
   grid       Grid?    @relation(fields: [gridId], references: [id])
@@ -95,6 +178,7 @@ model Building {
   category   String
   lat        Float
   lng        Float
+  description String?
   metadata   Json?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -102,10 +186,15 @@ model Building {
   savedRoutes SavedRoute[]
   reviews    Review[]
   routes     Route[]
+
+  @@index([orgId])
+  @@index([campusId])
 }
 
 model Feature {
   id         String      @id @default(cuid())
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId      String
   campus     Campus      @relation(fields: [campusId], references: [id], onDelete: Cascade)
   campusId   String
   type       FeatureType
@@ -115,12 +204,16 @@ model Feature {
   createdBy  String?
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
+
+  @@index([orgId])
+  @@index([campusId])
 }
 
 model Route {
   id             String       @id @default(cuid())
   user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId         String?
+  orgId          String?
   originLat      Float
   originLng      Float
   destBuilding   Building?    @relation(fields: [destBuildingId], references: [id], onDelete: SetNull)
@@ -137,6 +230,7 @@ model Route {
 
   @@index([userId, createdAt])
   @@index([destBuildingId])
+  @@index([orgId])
 }
 
 model SavedRoute {
@@ -184,6 +278,7 @@ model Review {
 
 model AuditLog {
   id        String   @id @default(cuid())
+  orgId     String?
   userId    String?
   action    String
   entity    String
@@ -192,4 +287,27 @@ model AuditLog {
   ts        DateTime @default(now())
 
   @@index([entity, ts])
+  @@index([orgId, ts])
+}
+
+model ImportJob {
+  id           String       @id @default(cuid())
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId        String
+  createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdById  String?
+  kind         ImportKind
+  campusId     String?
+  status       ImportStatus @default(PENDING)
+  filename     String?
+  totalRows    Int          @default(0)
+  createdCount Int          @default(0)
+  updatedCount Int          @default(0)
+  skippedCount Int          @default(0)
+  errorCount   Int          @default(0)
+  errors       Json?        // [{ row, message }]
+  createdAt    DateTime     @default(now())
+  finishedAt   DateTime?
+
+  @@index([orgId, createdAt])
 }
