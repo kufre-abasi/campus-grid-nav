@@ -10,12 +10,13 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { OrgRole } from '@prisma/client';
 import { IsLatitude, IsLongitude, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
-import { Public } from '../common/public.decorator';
-import { Roles } from '../common/roles.decorator';
-import { RolesGuard } from '../common/roles.guard';
+import { OrgGuard } from '../common/org.guard';
+import { RequireOrgRole } from '../common/org-role.decorator';
+import { CurrentOrgId } from '../common/current-user.decorator';
+import { AuditService } from '../common/audit.service';
 
 class BuildingDto {
   @IsString() name!: string;
@@ -23,52 +24,63 @@ class BuildingDto {
   @IsLatitude() lat!: number;
   @IsLongitude() lng!: number;
   @IsString() campusId!: string;
+  @IsOptional() @IsString() description?: string;
   @IsOptional() @IsString() gridId?: string;
 }
 
 @Controller('buildings')
-@UseGuards(RolesGuard)
+@UseGuards(OrgGuard)
 export class BuildingsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
-  @Public()
   @Get()
-  list(@Query('q') q?: string, @Query('category') category?: string) {
+  @RequireOrgRole(OrgRole.VIEWER)
+  list(@CurrentOrgId() orgId: string, @Query('q') q?: string, @Query('category') category?: string, @Query('campusId') campusId?: string) {
     return this.prisma.building.findMany({
       where: {
-        AND: [
-          q ? { name: { contains: q, mode: 'insensitive' } } : {},
-          category ? { category } : {},
-        ],
+        orgId,
+        ...(campusId ? { campusId } : {}),
+        ...(q ? { name: { contains: q, mode: 'insensitive' } } : {}),
+        ...(category ? { category } : {}),
       },
-      take: 50,
+      take: 100,
       orderBy: { name: 'asc' },
     });
   }
 
-  @Public()
   @Get(':id')
-  async get(@Param('id') id: string) {
-    const b = await this.prisma.building.findUnique({ where: { id } });
+  @RequireOrgRole(OrgRole.VIEWER)
+  async get(@CurrentOrgId() orgId: string, @Param('id') id: string) {
+    const b = await this.prisma.building.findFirst({ where: { id, orgId } });
     if (!b) throw new NotFoundException();
     return b;
   }
 
   @Post()
-  @Roles(Role.EDITOR)
-  create(@Body() dto: BuildingDto) {
-    return this.prisma.building.create({ data: dto });
+  @RequireOrgRole(OrgRole.EDITOR)
+  async create(@CurrentOrgId() orgId: string, @Body() dto: BuildingDto) {
+    const b = await this.prisma.building.create({ data: { ...dto, orgId } });
+    await this.audit.log({ orgId, action: 'building.create', entity: 'Building', entityId: b.id, diff: b });
+    return b;
   }
 
   @Patch(':id')
-  @Roles(Role.EDITOR)
-  update(@Param('id') id: string, @Body() dto: Partial<BuildingDto>) {
-    return this.prisma.building.update({ where: { id }, data: dto });
+  @RequireOrgRole(OrgRole.EDITOR)
+  async update(@CurrentOrgId() orgId: string, @Param('id') id: string, @Body() dto: Partial<BuildingDto>) {
+    const existing = await this.prisma.building.findFirst({ where: { id, orgId } });
+    if (!existing) throw new NotFoundException();
+    const b = await this.prisma.building.update({ where: { id }, data: dto });
+    await this.audit.log({ orgId, action: 'building.update', entity: 'Building', entityId: id, diff: { before: existing, after: b } });
+    return b;
   }
 
   @Delete(':id')
-  @Roles(Role.ADMIN)
-  remove(@Param('id') id: string) {
-    return this.prisma.building.delete({ where: { id } });
+  @RequireOrgRole(OrgRole.ADMIN)
+  async remove(@CurrentOrgId() orgId: string, @Param('id') id: string) {
+    const existing = await this.prisma.building.findFirst({ where: { id, orgId } });
+    if (!existing) throw new NotFoundException();
+    await this.prisma.building.delete({ where: { id } });
+    await this.audit.log({ orgId, action: 'building.delete', entity: 'Building', entityId: id });
+    return { ok: true };
   }
 }
