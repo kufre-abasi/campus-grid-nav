@@ -66,4 +66,27 @@ export class OrgsController {
   remove(@CurrentOrgId() orgId: string, @Param('userId') userId: string) {
     return this.orgs.removeMember(orgId, userId);
   }
+
+  @Get('current/audit')
+  @RequireOrgRole(OrgRole.ADMIN)
+  async audit(
+    @CurrentOrgId() orgId: string,
+    @Query('entity') entity?: string,
+    @Query('entityId') entityId?: string,
+    @Query('take') take?: string,
+  ) {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { orgId, ...(entity ? { entity } : {}), ...(entityId ? { entityId } : {}) },
+      orderBy: { ts: 'desc' },
+      take: Math.min(Number(take) || 100, 500),
+    });
+    // Attach actor display info
+    const userIds = Array.from(new Set(rows.map((r) => r.userId).filter(Boolean))) as string[];
+    const users = userIds.length
+      ? await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, displayName: true } })
+      : [];
+    const map = new Map(users.map((u) => [u.id, u]));
+    return rows.map((r) => ({ ...r, actor: r.userId ? map.get(r.userId) ?? null : null }));
+  }
 }
+
