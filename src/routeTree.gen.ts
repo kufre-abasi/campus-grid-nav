@@ -12,7 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AuthLoginRouteImport } from './routes/auth.login'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as AdminMembersRouteImport } from './routes/admin.members'
 import { Route as AdminImportsRouteImport } from './routes/admin.imports'
+import { Route as AdminGridsRouteImport } from './routes/admin.grids'
+import { Route as AdminFeaturesRouteImport } from './routes/admin.features'
+import { Route as AdminBuildingsRouteImport } from './routes/admin.buildings'
+import { Route as AdminAuditRouteImport } from './routes/admin.audit'
 
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
@@ -29,41 +36,132 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AuthLoginRoute = AuthLoginRouteImport.update({
+  id: '/auth/login',
+  path: '/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminMembersRoute = AdminMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminImportsRoute = AdminImportsRouteImport.update({
   id: '/imports',
   path: '/imports',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminGridsRoute = AdminGridsRouteImport.update({
+  id: '/grids',
+  path: '/grids',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminFeaturesRoute = AdminFeaturesRouteImport.update({
+  id: '/features',
+  path: '/features',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminBuildingsRoute = AdminBuildingsRouteImport.update({
+  id: '/buildings',
+  path: '/buildings',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
   getParentRoute: () => AdminRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/buildings': typeof AdminBuildingsRoute
+  '/admin/features': typeof AdminFeaturesRoute
+  '/admin/grids': typeof AdminGridsRoute
   '/admin/imports': typeof AdminImportsRoute
+  '/admin/members': typeof AdminMembersRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/login': typeof AuthLoginRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/buildings': typeof AdminBuildingsRoute
+  '/admin/features': typeof AdminFeaturesRoute
+  '/admin/grids': typeof AdminGridsRoute
   '/admin/imports': typeof AdminImportsRoute
+  '/admin/members': typeof AdminMembersRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/login': typeof AuthLoginRoute
   '/admin': typeof AdminIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/buildings': typeof AdminBuildingsRoute
+  '/admin/features': typeof AdminFeaturesRoute
+  '/admin/grids': typeof AdminGridsRoute
   '/admin/imports': typeof AdminImportsRoute
+  '/admin/members': typeof AdminMembersRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/login': typeof AuthLoginRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/admin/imports' | '/admin/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/admin/audit'
+    | '/admin/buildings'
+    | '/admin/features'
+    | '/admin/grids'
+    | '/admin/imports'
+    | '/admin/members'
+    | '/auth/callback'
+    | '/auth/login'
+    | '/admin/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin/imports' | '/admin'
-  id: '__root__' | '/' | '/admin' | '/admin/imports' | '/admin/'
+  to:
+    | '/'
+    | '/admin/audit'
+    | '/admin/buildings'
+    | '/admin/features'
+    | '/admin/grids'
+    | '/admin/imports'
+    | '/admin/members'
+    | '/auth/callback'
+    | '/auth/login'
+    | '/admin'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/admin/audit'
+    | '/admin/buildings'
+    | '/admin/features'
+    | '/admin/grids'
+    | '/admin/imports'
+    | '/admin/members'
+    | '/auth/callback'
+    | '/auth/login'
+    | '/admin/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  AuthLoginRoute: typeof AuthLoginRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -89,6 +187,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/auth/login': {
+      id: '/auth/login'
+      path: '/auth/login'
+      fullPath: '/auth/login'
+      preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/members': {
+      id: '/admin/members'
+      path: '/members'
+      fullPath: '/admin/members'
+      preLoaderRoute: typeof AdminMembersRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/imports': {
       id: '/admin/imports'
       path: '/imports'
@@ -96,16 +215,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminImportsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/grids': {
+      id: '/admin/grids'
+      path: '/grids'
+      fullPath: '/admin/grids'
+      preLoaderRoute: typeof AdminGridsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/features': {
+      id: '/admin/features'
+      path: '/features'
+      fullPath: '/admin/features'
+      preLoaderRoute: typeof AdminFeaturesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/buildings': {
+      id: '/admin/buildings'
+      path: '/buildings'
+      fullPath: '/admin/buildings'
+      preLoaderRoute: typeof AdminBuildingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/audit': {
+      id: '/admin/audit'
+      path: '/audit'
+      fullPath: '/admin/audit'
+      preLoaderRoute: typeof AdminAuditRouteImport
+      parentRoute: typeof AdminRoute
+    }
   }
 }
 
 interface AdminRouteChildren {
+  AdminAuditRoute: typeof AdminAuditRoute
+  AdminBuildingsRoute: typeof AdminBuildingsRoute
+  AdminFeaturesRoute: typeof AdminFeaturesRoute
+  AdminGridsRoute: typeof AdminGridsRoute
   AdminImportsRoute: typeof AdminImportsRoute
+  AdminMembersRoute: typeof AdminMembersRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAuditRoute: AdminAuditRoute,
+  AdminBuildingsRoute: AdminBuildingsRoute,
+  AdminFeaturesRoute: AdminFeaturesRoute,
+  AdminGridsRoute: AdminGridsRoute,
   AdminImportsRoute: AdminImportsRoute,
+  AdminMembersRoute: AdminMembersRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 
@@ -114,6 +271,8 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  AuthCallbackRoute: AuthCallbackRoute,
+  AuthLoginRoute: AuthLoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
