@@ -47,9 +47,28 @@ export class GridsController {
   async update(@CurrentOrgId() orgId: string, @Param('id') id: string, @Body() dto: Partial<GridDto>) {
     const existing = await this.prisma.grid.findFirst({ where: { id, orgId } });
     if (!existing) throw new NotFoundException();
-    const updated = await this.prisma.grid.update({ where: { id }, data: dto });
-    await this.audit.log({ orgId, action: 'grid.update', entity: 'Grid', entityId: id, diff: { before: existing, after: updated } });
+    const updated = await this.prisma.grid.update({
+      where: { id },
+      data: { ...dto, version: { increment: 1 } },
+    });
+    await this.audit.log({
+      orgId,
+      action: 'grid.update',
+      entity: 'Grid',
+      entityId: id,
+      diff: { before: existing, after: updated, version: updated.version },
+    });
     return updated;
+  }
+
+  @Get(':id/history')
+  @RequireOrgRole(OrgRole.VIEWER)
+  async history(@CurrentOrgId() orgId: string, @Param('id') id: string) {
+    return this.prisma.auditLog.findMany({
+      where: { orgId, entity: 'Grid', entityId: id },
+      orderBy: { ts: 'desc' },
+      take: 100,
+    });
   }
 
   @Delete(':id')
@@ -58,7 +77,8 @@ export class GridsController {
     const existing = await this.prisma.grid.findFirst({ where: { id, orgId } });
     if (!existing) throw new NotFoundException();
     await this.prisma.grid.delete({ where: { id } });
-    await this.audit.log({ orgId, action: 'grid.delete', entity: 'Grid', entityId: id });
+    await this.audit.log({ orgId, action: 'grid.delete', entity: 'Grid', entityId: id, diff: existing });
     return { ok: true };
   }
 }
+
