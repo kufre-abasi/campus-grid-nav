@@ -60,33 +60,9 @@ function AuditPage() {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <>
-                <tr key={r.id} className="border-t border-border">
-                  <td className="px-3 py-2 whitespace-nowrap">{new Date(r.ts).toLocaleString()}</td>
-                  <td className="px-3 py-2">{r.actor?.displayName ?? r.actor?.email ?? "system"}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{r.action}</td>
-                  <td className="px-3 py-2">{r.entity}</td>
-                  <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.entityId ?? "—"}</td>
-                  <td className="px-3 py-2 text-right">
-                    {r.diff ? (
-                      <button onClick={() => setOpenId(openId === r.id ? null : r.id)}
-                        className="text-xs text-primary hover:underline">
-                        {openId === r.id ? "Hide" : "View diff"}
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-                {openId === r.id && (
-                  <tr key={r.id + "-diff"} className="border-t border-border/50 bg-muted/30">
-                    <td colSpan={6} className="px-3 py-2">
-                      <pre className="max-h-72 overflow-auto text-xs whitespace-pre-wrap">
-                        {JSON.stringify(r.diff, null, 2)}
-                      </pre>
-                    </td>
-                  </tr>
-                )}
-              </>
+              <FragmentRow key={r.id} r={r} open={openId === r.id} onToggle={() => setOpenId(openId === r.id ? null : r.id)} />
             ))}
+
             {rows.length === 0 && (
               <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No activity yet.</td></tr>
             )}
