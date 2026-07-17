@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { OrgRole } from '@prisma/client';
 import { IsEmail, IsEnum, IsString, MinLength } from 'class-validator';
 import { OrgsService } from './orgs.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser, CurrentOrgId, CurrentUser } from '../common/current-user.decorator';
 import { RequireOrgRole } from '../common/org-role.decorator';
 import { OrgGuard } from '../common/org.guard';
+
 
 class CreateOrgDto { @IsString() @MinLength(2) name!: string; }
 class InviteDto {
