@@ -72,3 +72,34 @@ function AuditPage() {
     </section>
   );
 }
+
+function FragmentRow({ r, open, onToggle }: { r: AuditRow; open: boolean; onToggle: () => void }) {
+  return (
+    <>
+      <tr className="border-t border-border">
+        <td className="px-3 py-2 whitespace-nowrap">{new Date(r.ts).toLocaleString()}</td>
+        <td className="px-3 py-2">{r.actor?.displayName ?? r.actor?.email ?? "system"}</td>
+        <td className="px-3 py-2 font-mono text-xs">{r.action}</td>
+        <td className="px-3 py-2">{r.entity}</td>
+        <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.entityId ?? "—"}</td>
+        <td className="px-3 py-2 text-right">
+          {r.diff ? (
+            <button onClick={onToggle} className="text-xs text-primary hover:underline">
+              {open ? "Hide" : "View diff"}
+            </button>
+          ) : null}
+        </td>
+      </tr>
+      {open && (
+        <tr className="border-t border-border/50 bg-muted/30">
+          <td colSpan={6} className="px-3 py-2">
+            <pre className="max-h-72 overflow-auto text-xs whitespace-pre-wrap">
+              {JSON.stringify(r.diff, null, 2)}
+            </pre>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
