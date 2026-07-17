@@ -19,7 +19,8 @@ class AcceptDto { @IsString() token!: string; }
 @Controller('orgs')
 @UseGuards(OrgGuard)
 export class OrgsController {
-  constructor(private readonly orgs: OrgsService) {}
+  constructor(private readonly orgs: OrgsService, private readonly prisma: PrismaService) {}
+
 
   @Get()
   mine(@CurrentUser() user: AuthUser) {
