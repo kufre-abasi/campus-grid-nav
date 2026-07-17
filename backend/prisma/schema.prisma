@@ -157,6 +157,7 @@ model Grid {
   centerLng  Float
   label      String?
   notes      String?
+  version    Int        @default(1)
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   buildings  Building[]
