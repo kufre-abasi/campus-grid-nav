@@ -435,19 +435,13 @@ function Index() {
 
   /* ---------------- panels ---------------- */
 
-  const tabsCount = isAdmin ? 5 : 4;
-
   const Panel = (
     <Tabs defaultValue="search" className="w-full">
-      <TabsList
-        className="m-3 grid bg-secondary/60"
-        style={{ gridTemplateColumns: `repeat(${tabsCount}, minmax(0, 1fr))` }}
-      >
+      <TabsList className="m-3 grid grid-cols-4 bg-secondary/60">
         <TabsTrigger value="search"><Search className="h-4 w-4" /></TabsTrigger>
         <TabsTrigger value="nav"><Navigation className="h-4 w-4" /></TabsTrigger>
         <TabsTrigger value="history"><History className="h-4 w-4" /></TabsTrigger>
         <TabsTrigger value="reverse"><Crosshair className="h-4 w-4" /></TabsTrigger>
-        {isAdmin && <TabsTrigger value="edit"><Pencil className="h-4 w-4" /></TabsTrigger>}
       </TabsList>
 
       {/* Search */}
