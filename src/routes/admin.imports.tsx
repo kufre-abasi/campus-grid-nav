@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, API_URL, auth } from '@/lib/api';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 
