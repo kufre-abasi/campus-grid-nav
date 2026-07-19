@@ -130,8 +130,8 @@ function Imports() {
               const open = openId === j.id;
               const hasErrors = (j.errors?.length ?? 0) > 0;
               return (
-                <>
-                  <tr key={j.id} className="border-t border-border">
+                <React.Fragment key={j.id}>
+                  <tr className="border-t border-border">
                     <td className="px-2 py-2">
                       <button onClick={() => setOpenId(open ? null : j.id)}
                         className="rounded p-1 text-muted-foreground hover:bg-muted"
