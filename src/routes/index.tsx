@@ -807,9 +807,9 @@ function Index() {
               selectedBuilding={selectedBuilding}
               userLocation={userLocation}
               route={routeInfo?.coords ?? null}
-              drawMode={isAdmin ? drawMode : "none"}
-              drawnFeatures={drawnFeatures}
-              pendingDraw={pendingDraw}
+              drawMode="none"
+              drawnFeatures={[]}
+              pendingDraw={[]}
               onMapClick={onMapClick}
               onGridClick={(g) => { setSelectedGrid(g); setSelectedBuilding(null); }}
               onBuildingClick={(b) => { setSelectedBuilding(b); setSelectedGrid(GRIDS.find(g => g.id === b.gridId) ?? null); }}
