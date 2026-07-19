@@ -27,8 +27,8 @@ function BuildingsPage() {
   useEffect(() => {
     api<Campus[]>("/campus").then((c) => { setCampuses(c); if (c[0]) setCampusId(c[0].id); }).catch((e) => setErr(e.message));
   }, []);
-  const reload = () => campusId && api<Building[]>(`/buildings?campusId=${campusId}${q ? `&q=${encodeURIComponent(q)}` : ""}`).then(setRows).catch((e) => setErr(e.message));
-  useEffect(reload, [campusId, q]);
+  const reload = () => { if (campusId) api<Building[]>(`/buildings?campusId=${campusId}${q ? `&q=${encodeURIComponent(q)}` : ""}`).then(setRows).catch((e) => setErr(e.message)); };
+  useEffect(() => { reload(); }, [campusId, q]);
 
   async function save(id: string) {
     try {
