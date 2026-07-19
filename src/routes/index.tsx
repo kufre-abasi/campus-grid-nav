@@ -773,9 +773,14 @@ function Index() {
             <Shield className="h-4 w-4" />
           </Button>
           {isAdmin && (
-            <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
-              <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
-            </Button>
+            <>
+              <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
+                <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
+              </Button>
+              <a href="/admin" className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted">
+                <Pencil className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Admin console</span>
+              </a>
+            </>
           )}
 
         </div>
