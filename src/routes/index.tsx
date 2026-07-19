@@ -399,15 +399,11 @@ function Index() {
   }
 
   function onMapClick(lat: number, lng: number) {
-    if (isAdmin && drawMode !== "none") {
-      if (drawMode === "point") setPendingDraw([[lat, lng]]);
-      else setPendingDraw(prev => [...prev, [lat, lng]]);
-      return;
-    }
     // Google-style: drop a pin and let the user decide what to do next.
     const grid = findGridByCoord(lat, lng);
     setTappedPin({ lat, lng, geocode: grid?.geocode });
   }
+
 
 
 
