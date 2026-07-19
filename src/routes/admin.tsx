@@ -67,6 +67,7 @@ function AdminLayout() {
 
   const allTabs: { to: string; label: string; min: OrgRole }[] = [
     { to: "/admin", label: "Dashboard", min: "VIEWER" },
+    { to: "/admin/editor", label: "Editor", min: "EDITOR" },
     { to: "/admin/members", label: "Members", min: "ADMIN" },
     { to: "/admin/imports", label: "Imports", min: "EDITOR" },
     { to: "/admin/grids", label: "Grids", min: "EDITOR" },
