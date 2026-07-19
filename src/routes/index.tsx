@@ -399,15 +399,11 @@ function Index() {
   }
 
   function onMapClick(lat: number, lng: number) {
-    if (isAdmin && drawMode !== "none") {
-      if (drawMode === "point") setPendingDraw([[lat, lng]]);
-      else setPendingDraw(prev => [...prev, [lat, lng]]);
-      return;
-    }
     // Google-style: drop a pin and let the user decide what to do next.
     const grid = findGridByCoord(lat, lng);
     setTappedPin({ lat, lng, geocode: grid?.geocode });
   }
+
 
 
 
@@ -435,19 +431,13 @@ function Index() {
 
   /* ---------------- panels ---------------- */
 
-  const tabsCount = isAdmin ? 5 : 4;
-
   const Panel = (
     <Tabs defaultValue="search" className="w-full">
-      <TabsList
-        className="m-3 grid bg-secondary/60"
-        style={{ gridTemplateColumns: `repeat(${tabsCount}, minmax(0, 1fr))` }}
-      >
+      <TabsList className="m-3 grid grid-cols-4 bg-secondary/60">
         <TabsTrigger value="search"><Search className="h-4 w-4" /></TabsTrigger>
         <TabsTrigger value="nav"><Navigation className="h-4 w-4" /></TabsTrigger>
         <TabsTrigger value="history"><History className="h-4 w-4" /></TabsTrigger>
         <TabsTrigger value="reverse"><Crosshair className="h-4 w-4" /></TabsTrigger>
-        {isAdmin && <TabsTrigger value="edit"><Pencil className="h-4 w-4" /></TabsTrigger>}
       </TabsList>
 
       {/* Search */}
@@ -755,99 +745,6 @@ function Index() {
         <p className="text-xs text-muted-foreground">Tip: try {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}</p>
       </TabsContent>
 
-      {/* Admin GIS Editing */}
-      {isAdmin && (
-        <TabsContent value="edit" className="space-y-3 px-3 pb-4">
-          <div className="flex items-center justify-between">
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">GIS Editing (Admin)</Label>
-            <Badge variant="secondary" className="bg-primary/15 text-primary">admin</Badge>
-          </div>
-
-          {/* Quick footpath tools */}
-          <div className="rounded-lg border border-border/60 bg-card/60 p-2.5 space-y-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Footpath tools</div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button size="sm" variant="outline" onClick={() => { setDrawMode("line"); setFeatureCategory("Footpath"); setPendingDraw([]); }}>
-                <RouteIcon className="h-4 w-4" /> New footpath
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => { setDrawMode("point"); setFeatureCategory("Waypoint"); setPendingDraw([]); }}>
-                <MapPin className="h-4 w-4" /> Waypoint
-              </Button>
-            </div>
-            <p className="text-[11px] text-muted-foreground">Tap the map to add vertices, then save.</p>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            {(["point", "line", "polygon"] as DrawMode[]).map(m => (
-              <Button key={m} size="sm" variant={drawMode === m ? "default" : "outline"}
-                className="capitalize"
-                onClick={() => { setDrawMode(m); setPendingDraw([]); }}>
-                {m}
-              </Button>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {drawMode === "none"
-              ? "Pick a tool, then click the map to add vertices."
-              : `Mode: ${drawMode}. Pending: ${pendingDraw.length}`}
-          </p>
-          <Input placeholder="Feature name" value={featureName} onChange={e => setFeatureName(e.target.value)} className="bg-secondary/40 border-border/60" />
-          <Input placeholder="Category" value={featureCategory} onChange={e => setFeatureCategory(e.target.value)} className="bg-secondary/40 border-border/60" />
-          <div className="flex gap-2">
-            <Button className="flex-1" onClick={saveFeature} disabled={pendingDraw.length === 0}>Save feature</Button>
-            <Button variant="outline" onClick={() => setPendingDraw([])}>Reset</Button>
-          </div>
-          {drawnFeatures.length > 0 && (
-            <div className="space-y-1 pt-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Saved ({drawnFeatures.length})</div>
-              {drawnFeatures.map(f => (
-                <div key={f.id} className="flex items-center justify-between rounded-md border border-border/60 bg-card/60 px-2 py-1 text-xs">
-                  <span className="truncate">{f.name} <span className="text-muted-foreground">· {f.type} · {f.category}</span></span>
-                  <Button size="icon" variant="ghost" className="h-6 w-6"
-                    onClick={() => setDrawnFeatures(prev => prev.filter(x => x.id !== f.id))}>
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Grid editor */}
-          <div className="rounded-lg border border-border/60 bg-card/60 p-2.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Grid editor</div>
-              <Button size="sm" variant={showGrid ? "default" : "outline"} className="h-7" onClick={() => setShowGrid(s => !s)}>
-                <Grid3x3 className="h-3.5 w-3.5" /> {showGrid ? "Hide" : "Show"}
-              </Button>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              {GRIDS.length} cells · {GRID_SIZE_M}m × {GRID_SIZE_M}m · centered at {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}.
-            </p>
-            <div className="max-h-44 overflow-y-auto rounded-md border border-border/60 bg-background/40">
-              <table className="w-full text-[11px]">
-                <thead className="sticky top-0 bg-card/80 text-muted-foreground">
-                  <tr><th className="px-2 py-1 text-left">Cell</th><th className="px-2 py-1 text-left">Row,Col</th><th className="px-2 py-1 text-right">Center</th></tr>
-                </thead>
-                <tbody>
-                  {GRIDS.slice(0, 25).map(g => (
-                    <tr key={g.id} className="cursor-pointer border-t border-border/40 hover:bg-primary/10"
-                      onClick={() => { setSelectedGrid(g); setSelectedBuilding(null); }}>
-                      <td className="px-2 py-1 font-medium">{g.geocode}</td>
-                      <td className="px-2 py-1">{g.row + 1},{g.col + 1}</td>
-                      <td className="px-2 py-1 text-right tabular-nums text-muted-foreground">{g.centerLat.toFixed(4)},{g.centerLng.toFixed(4)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-[10px] text-muted-foreground">Showing first 25 of {GRIDS.length}. Full CRUD ships with backend integration.</p>
-          </div>
-
-          <div className="pt-2 text-[11px] text-muted-foreground">
-            Admin only. Grid overlay is also exclusive to admins.
-          </div>
-        </TabsContent>
-      )}
     </Tabs>
   );
 
@@ -872,9 +769,14 @@ function Index() {
             <Shield className="h-4 w-4" />
           </Button>
           {isAdmin && (
-            <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
-              <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
-            </Button>
+            <>
+              <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
+                <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
+              </Button>
+              <a href="/admin" className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted">
+                <Pencil className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Admin console</span>
+              </a>
+            </>
           )}
 
         </div>
@@ -901,9 +803,9 @@ function Index() {
               selectedBuilding={selectedBuilding}
               userLocation={userLocation}
               route={routeInfo?.coords ?? null}
-              drawMode={isAdmin ? drawMode : "none"}
-              drawnFeatures={drawnFeatures}
-              pendingDraw={pendingDraw}
+              drawMode="none"
+              drawnFeatures={[]}
+              pendingDraw={[]}
               onMapClick={onMapClick}
               onGridClick={(g) => { setSelectedGrid(g); setSelectedBuilding(null); }}
               onBuildingClick={(b) => { setSelectedBuilding(b); setSelectedGrid(GRIDS.find(g => g.id === b.gridId) ?? null); }}

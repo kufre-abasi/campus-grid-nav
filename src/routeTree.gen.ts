@@ -18,6 +18,7 @@ import { Route as AdminMembersRouteImport } from './routes/admin.members'
 import { Route as AdminImportsRouteImport } from './routes/admin.imports'
 import { Route as AdminGridsRouteImport } from './routes/admin.grids'
 import { Route as AdminFeaturesRouteImport } from './routes/admin.features'
+import { Route as AdminEditorRouteImport } from './routes/admin.editor'
 import { Route as AdminBuildingsRouteImport } from './routes/admin.buildings'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
 
@@ -66,6 +67,11 @@ const AdminFeaturesRoute = AdminFeaturesRouteImport.update({
   path: '/features',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminEditorRoute = AdminEditorRouteImport.update({
+  id: '/editor',
+  path: '/editor',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminBuildingsRoute = AdminBuildingsRouteImport.update({
   id: '/buildings',
   path: '/buildings',
@@ -82,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/admin/audit': typeof AdminAuditRoute
   '/admin/buildings': typeof AdminBuildingsRoute
+  '/admin/editor': typeof AdminEditorRoute
   '/admin/features': typeof AdminFeaturesRoute
   '/admin/grids': typeof AdminGridsRoute
   '/admin/imports': typeof AdminImportsRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/buildings': typeof AdminBuildingsRoute
+  '/admin/editor': typeof AdminEditorRoute
   '/admin/features': typeof AdminFeaturesRoute
   '/admin/grids': typeof AdminGridsRoute
   '/admin/imports': typeof AdminImportsRoute
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/admin/audit': typeof AdminAuditRoute
   '/admin/buildings': typeof AdminBuildingsRoute
+  '/admin/editor': typeof AdminEditorRoute
   '/admin/features': typeof AdminFeaturesRoute
   '/admin/grids': typeof AdminGridsRoute
   '/admin/imports': typeof AdminImportsRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin/audit'
     | '/admin/buildings'
+    | '/admin/editor'
     | '/admin/features'
     | '/admin/grids'
     | '/admin/imports'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin/audit'
     | '/admin/buildings'
+    | '/admin/editor'
     | '/admin/features'
     | '/admin/grids'
     | '/admin/imports'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin/audit'
     | '/admin/buildings'
+    | '/admin/editor'
     | '/admin/features'
     | '/admin/grids'
     | '/admin/imports'
@@ -229,6 +241,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminFeaturesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/editor': {
+      id: '/admin/editor'
+      path: '/editor'
+      fullPath: '/admin/editor'
+      preLoaderRoute: typeof AdminEditorRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/buildings': {
       id: '/admin/buildings'
       path: '/buildings'
@@ -249,6 +268,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminBuildingsRoute: typeof AdminBuildingsRoute
+  AdminEditorRoute: typeof AdminEditorRoute
   AdminFeaturesRoute: typeof AdminFeaturesRoute
   AdminGridsRoute: typeof AdminGridsRoute
   AdminImportsRoute: typeof AdminImportsRoute
@@ -259,6 +279,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminBuildingsRoute: AdminBuildingsRoute,
+  AdminEditorRoute: AdminEditorRoute,
   AdminFeaturesRoute: AdminFeaturesRoute,
   AdminGridsRoute: AdminGridsRoute,
   AdminImportsRoute: AdminImportsRoute,

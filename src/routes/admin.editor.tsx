@@ -1,0 +1,290 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { api, auth } from "@/lib/api";
+import { useTheme } from "@/lib/theme";
+import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
+import { Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, X } from "lucide-react";
+
+const CampusMap = lazy(() => import("@/components/CampusMap"));
+
+export const Route = createFileRoute("/admin/editor")({
+  head: () => ({
+    meta: [
+      { title: "Map editor · Admin · GeoGrid" },
+      { name: "description", content: "Draw and manage points, lines, polygons and buildings on the campus map." },
+    ],
+  }),
+  component: EditorPage,
+});
+
+interface Campus { id: string; name: string; centerLat: number; centerLng: number }
+interface FeatureRow {
+  id: string; name: string; type: "POINT" | "LINE" | "POLYGON"; category: string;
+  geojson: { type: string; coordinates: any };
+}
+interface BuildingRow { id: string; name: string; category: string; lat: number; lng: number }
+
+const DRAW_TO_TYPE: Record<Exclude<DrawMode, "none">, FeatureRow["type"]> = {
+  point: "POINT", line: "LINE", polygon: "POLYGON",
+};
+
+function toGeoJSON(mode: Exclude<DrawMode, "none">, coords: [number, number][]) {
+  const lnglat = coords.map(([lat, lng]) => [lng, lat]);
+  if (mode === "point") return { type: "Point", coordinates: lnglat[0] };
+  if (mode === "line") return { type: "LineString", coordinates: lnglat };
+  return { type: "Polygon", coordinates: [[...lnglat, lnglat[0]]] };
+}
+
+function fromGeoJSON(gj: FeatureRow["geojson"]): [number, number][] {
+  if (!gj?.coordinates) return [];
+  if (gj.type === "Point") return [[gj.coordinates[1], gj.coordinates[0]]];
+  if (gj.type === "LineString") return (gj.coordinates as [number, number][]).map(([x, y]) => [y, x]);
+  if (gj.type === "Polygon") return (gj.coordinates[0] as [number, number][]).map(([x, y]) => [y, x]);
+  return [];
+}
+
+function EditorPage() {
+  const { theme } = useTheme();
+  const [campuses, setCampuses] = useState<Campus[]>([]);
+  const [campusId, setCampusId] = useState<string>("");
+  const [features, setFeatures] = useState<FeatureRow[]>([]);
+  const [buildings, setBuildings] = useState<BuildingRow[]>([]);
+  const [drawMode, setDrawMode] = useState<DrawMode>("none");
+  const [pending, setPending] = useState<[number, number][]>([]);
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("Custom");
+  const [mode, setMode] = useState<"feature" | "building">("feature");
+  const [buildingLoc, setBuildingLoc] = useState<[number, number] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<Campus[]>("/campus").then((c) => { setCampuses(c); if (c[0]) setCampusId(c[0].id); }).catch((e) => setErr(e.message));
+  }, [auth.orgId]);
+
+  const reload = () => {
+    if (!campusId) return;
+    Promise.all([
+      api<FeatureRow[]>(`/features?campusId=${campusId}`),
+      api<BuildingRow[]>(`/buildings?campusId=${campusId}`),
+    ]).then(([f, b]) => { setFeatures(f); setBuildings(b); }).catch((e) => setErr(e.message));
+  };
+  useEffect(reload, [campusId]);
+
+  function onMapClick(lat: number, lng: number) {
+    setErr(null);
+    if (mode === "building") { setBuildingLoc([lat, lng]); return; }
+    if (drawMode === "none") return;
+    if (drawMode === "point") setPending([[lat, lng]]);
+    else setPending((p) => [...p, [lat, lng]]);
+  }
+
+  async function saveFeature() {
+    if (drawMode === "none" || pending.length === 0 || !campusId) return;
+    setBusy(true); setErr(null);
+    try {
+      await api("/features", {
+        method: "POST",
+        body: JSON.stringify({
+          campusId,
+          type: DRAW_TO_TYPE[drawMode],
+          name: name || `Feature ${features.length + 1}`,
+          category: category || "Custom",
+          geojson: toGeoJSON(drawMode, pending),
+        }),
+      });
+      setPending([]); setName(""); setDrawMode("none");
+      reload();
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  }
+
+  async function saveBuilding() {
+    if (!buildingLoc || !campusId) return;
+    setBusy(true); setErr(null);
+    try {
+      await api("/buildings", {
+        method: "POST",
+        body: JSON.stringify({
+          campusId,
+          name: name || `Building ${buildings.length + 1}`,
+          category: category || "Facility",
+          lat: buildingLoc[0], lng: buildingLoc[1],
+        }),
+      });
+      setBuildingLoc(null); setName("");
+      reload();
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  }
+
+  async function delFeature(id: string) {
+    if (!confirm("Delete this feature?")) return;
+    await api(`/features/${id}`, { method: "DELETE" });
+    reload();
+  }
+  async function delBuilding(id: string) {
+    if (!confirm("Delete this building?")) return;
+    await api(`/buildings/${id}`, { method: "DELETE" });
+    reload();
+  }
+
+  const drawnForMap: DrawnFeature[] = features.map((f) => ({
+    id: f.id,
+    type: f.type.toLowerCase() as DrawnFeature["type"],
+    name: f.name,
+    category: f.category,
+    coords: fromGeoJSON(f.geojson),
+  }));
+
+  const previewBuildings = buildingLoc
+    ? [{ id: "__preview", name: name || "New building", category: category || "Facility", lat: buildingLoc[0], lng: buildingLoc[1] } as any]
+    : [];
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold">Map editor</h2>
+          <p className="text-sm text-muted-foreground">Draw points, lines and polygons, or drop new buildings — all saved to your campus.</p>
+        </div>
+        <label className="text-sm">
+          <span className="mr-2 text-muted-foreground">Campus</span>
+          <select value={campusId} onChange={(e) => setCampusId(e.target.value)}
+            className="rounded-md border border-border bg-background px-2 py-1.5">
+            {campuses.length === 0 && <option value="">No campuses yet</option>}
+            {campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {err && <p className="text-sm text-destructive">{err}</p>}
+
+      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        {/* Toolbox */}
+        <aside className="space-y-3 rounded-lg border border-border bg-card p-3">
+          <div className="flex gap-1 rounded-md bg-muted p-1 text-xs">
+            <button onClick={() => setMode("feature")}
+              className={`flex-1 rounded px-2 py-1 ${mode === "feature" ? "bg-background shadow-sm" : "text-muted-foreground"}`}>
+              <Shapes className="inline h-3.5 w-3.5" /> Feature
+            </button>
+            <button onClick={() => setMode("building")}
+              className={`flex-1 rounded px-2 py-1 ${mode === "building" ? "bg-background shadow-sm" : "text-muted-foreground"}`}>
+              <MapPin className="inline h-3.5 w-3.5" /> Building
+            </button>
+          </div>
+
+          {mode === "feature" && (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                {(["point", "line", "polygon"] as const).map((m) => (
+                  <button key={m} onClick={() => { setDrawMode(m); setPending([]); }}
+                    className={`rounded-md border px-2 py-1.5 text-xs capitalize ${drawMode === m ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {drawMode === "none" ? "Pick a tool, then click the map." : `Mode: ${drawMode} · ${pending.length} vertex(es)`}
+              </p>
+              <button onClick={() => { setDrawMode("line"); setCategory("Footpath"); setPending([]); }}
+                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs hover:bg-muted">
+                <RouteIcon className="inline h-3.5 w-3.5" /> Quick footpath
+              </button>
+            </>
+          )}
+
+          {mode === "building" && (
+            <p className="text-[11px] text-muted-foreground">
+              {buildingLoc
+                ? `Placed at ${buildingLoc[0].toFixed(5)}, ${buildingLoc[1].toFixed(5)}`
+                : "Click the map to place the new building."}
+            </p>
+          )}
+
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name"
+            className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm" />
+          <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category"
+            className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm" />
+
+          <div className="flex gap-2">
+            {mode === "feature" ? (
+              <>
+                <button disabled={busy || pending.length === 0} onClick={saveFeature}
+                  className="flex-1 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60">
+                  {busy ? "Saving…" : "Save feature"}
+                </button>
+                <button onClick={() => setPending([])}
+                  className="rounded-md border border-border px-3 py-1.5 text-xs">Reset</button>
+              </>
+            ) : (
+              <>
+                <button disabled={busy || !buildingLoc} onClick={saveBuilding}
+                  className="flex-1 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60">
+                  {busy ? "Saving…" : "Save building"}
+                </button>
+                <button onClick={() => setBuildingLoc(null)}
+                  className="rounded-md border border-border px-3 py-1.5 text-xs">Clear</button>
+              </>
+            )}
+          </div>
+
+          {/* lists */}
+          <div className="space-y-2 pt-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Features ({features.length})</div>
+            <div className="max-h-40 space-y-1 overflow-y-auto">
+              {features.map((f) => (
+                <div key={f.id} className="flex items-center justify-between rounded-md border border-border bg-background px-2 py-1 text-xs">
+                  <span className="truncate">{f.name} <span className="text-muted-foreground">· {f.type.toLowerCase()}</span></span>
+                  <button onClick={() => delFeature(f.id)} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-3 w-3" /></button>
+                </div>
+              ))}
+              {features.length === 0 && <p className="text-[11px] text-muted-foreground">No features yet.</p>}
+            </div>
+
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Buildings ({buildings.length})</div>
+            <div className="max-h-40 space-y-1 overflow-y-auto">
+              {buildings.map((b) => (
+                <div key={b.id} className="flex items-center justify-between rounded-md border border-border bg-background px-2 py-1 text-xs">
+                  <span className="truncate">{b.name} <span className="text-muted-foreground">· {b.category}</span></span>
+                  <button onClick={() => delBuilding(b.id)} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-3 w-3" /></button>
+                </div>
+              ))}
+              {buildings.length === 0 && <p className="text-[11px] text-muted-foreground">No buildings yet.</p>}
+            </div>
+          </div>
+        </aside>
+
+        {/* Map */}
+        <div className="relative h-[70vh] overflow-hidden rounded-lg border border-border">
+          <Suspense fallback={
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading map…
+            </div>
+          }>
+            <CampusMap
+              showGrid
+              theme={theme}
+              selectedBuilding={null}
+              userLocation={null}
+              route={null}
+              drawMode={mode === "feature" ? drawMode : "none"}
+              drawnFeatures={[
+                ...drawnForMap,
+                ...(previewBuildings.length ? [] : []),
+              ]}
+              pendingDraw={pending}
+              onMapClick={onMapClick}
+              onGridClick={() => { /* noop */ }}
+              onBuildingClick={() => { /* noop */ }}
+            />
+          </Suspense>
+          {buildingLoc && (
+            <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-primary/40 bg-primary/15 px-2 py-1 text-xs text-primary backdrop-blur">
+              <MapPin className="mr-1 inline h-3 w-3" /> New building here
+              <button onClick={() => setBuildingLoc(null)} className="pointer-events-auto ml-2 text-primary/80"><X className="inline h-3 w-3" /></button>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
