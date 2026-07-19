@@ -178,7 +178,7 @@ function Imports() {
                       </td>
                     </tr>
                   )}
-                </>
+                </React.Fragment>
               );
             })}
             {jobs.length === 0 && (
