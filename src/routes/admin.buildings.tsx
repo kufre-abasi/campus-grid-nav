@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { Pencil, Save, Trash2, X, Plus } from "lucide-react";
+import { Pencil, Save, Trash2, X, Plus, CheckSquare, Square } from "lucide-react";
 
 export const Route = createFileRoute("/admin/buildings")({ component: BuildingsPage });
+
 
 interface Campus { id: string; name: string }
 interface Building {
@@ -23,6 +24,14 @@ function BuildingsPage() {
   const [draft, setDraft] = useState<Partial<Building>>({});
   const [creating, setCreating] = useState(false);
   const [newRow, setNewRow] = useState(empty);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkCategory, setBulkCategory] = useState("");
+  const [bulkCampus, setBulkCampus] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const allSelected = useMemo(() => rows.length > 0 && rows.every((r) => selected.has(r.id)), [rows, selected]);
+  const toggle = (id: string) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)));
+
 
   useEffect(() => {
     api<Campus[]>("/campus").then((c) => { setCampuses(c); if (c[0]) setCampusId(c[0].id); }).catch((e) => setErr(e.message));
