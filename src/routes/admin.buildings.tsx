@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { Pencil, Save, Trash2, X, Plus } from "lucide-react";
+import { Pencil, Save, Trash2, X, Plus, CheckSquare, Square } from "lucide-react";
 
 export const Route = createFileRoute("/admin/buildings")({ component: BuildingsPage });
+
 
 interface Campus { id: string; name: string }
 interface Building {
@@ -23,6 +24,14 @@ function BuildingsPage() {
   const [draft, setDraft] = useState<Partial<Building>>({});
   const [creating, setCreating] = useState(false);
   const [newRow, setNewRow] = useState(empty);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkCategory, setBulkCategory] = useState("");
+  const [bulkCampus, setBulkCampus] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const allSelected = useMemo(() => rows.length > 0 && rows.every((r) => selected.has(r.id)), [rows, selected]);
+  const toggle = (id: string) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)));
+
 
   useEffect(() => {
     api<Campus[]>("/campus").then((c) => { setCampuses(c); if (c[0]) setCampusId(c[0].id); }).catch((e) => setErr(e.message));
@@ -41,6 +50,28 @@ function BuildingsPage() {
     try { await api(`/buildings/${id}`, { method: "DELETE" }); reload(); }
     catch (e: any) { setErr(e.message); }
   }
+
+  async function bulkApply(patch: Record<string, unknown>) {
+    if (selected.size === 0) return;
+    setBulkBusy(true); setErr(null);
+    try {
+      for (const id of selected) {
+        await api(`/buildings/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+      }
+      setSelected(new Set()); setBulkCategory(""); setBulkCampus("");
+      reload();
+    } catch (e: any) { setErr(e.message); } finally { setBulkBusy(false); }
+  }
+  async function bulkDelete() {
+    if (selected.size === 0) return;
+    if (!confirm(`Delete ${selected.size} building(s)?`)) return;
+    setBulkBusy(true); setErr(null);
+    try {
+      for (const id of selected) await api(`/buildings/${id}`, { method: "DELETE" });
+      setSelected(new Set()); reload();
+    } catch (e: any) { setErr(e.message); } finally { setBulkBusy(false); }
+  }
+
   async function create() {
     if (!campusId) return;
     try {
@@ -91,10 +122,35 @@ function BuildingsPage() {
         </div>
       )}
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+          <span className="text-xs font-medium">{selected.size} selected</span>
+          <input value={bulkCategory} onChange={(e) => setBulkCategory(e.target.value)} placeholder="New category…"
+            className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
+          <button disabled={bulkBusy || !bulkCategory} onClick={() => bulkApply({ category: bulkCategory })}
+            className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50">Apply category</button>
+          <select value={bulkCampus} onChange={(e) => setBulkCampus(e.target.value)}
+            className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+            <option value="">Move to campus…</option>
+            {campuses.filter((c) => c.id !== campusId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <button disabled={bulkBusy || !bulkCampus} onClick={() => bulkApply({ campusId: bulkCampus })}
+            className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50">Move</button>
+          <button disabled={bulkBusy} onClick={bulkDelete}
+            className="ml-auto rounded-md border border-destructive/40 px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Delete selected</button>
+          <button onClick={() => setSelected(new Set())} className="rounded-md border border-border px-2 py-1 text-xs">Clear</button>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="bg-muted text-muted-foreground">
             <tr>
+              <th className="w-8 px-2 py-2">
+                <button onClick={toggleAll} className="text-muted-foreground hover:text-foreground">
+                  {allSelected ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+                </button>
+              </th>
               <th className="px-3 py-2 text-left">Name</th>
               <th className="px-3 py-2 text-left">Category</th>
               <th className="px-3 py-2 text-right">Lat</th>
@@ -105,8 +161,15 @@ function BuildingsPage() {
           <tbody>
             {rows.map((b) => {
               const isE = editing === b.id;
+              const sel = selected.has(b.id);
               return (
-                <tr key={b.id} className="border-t border-border">
+                <tr key={b.id} className={`border-t border-border ${sel ? "bg-primary/5" : ""}`}>
+                  <td className="px-2 py-2 text-center">
+                    <button onClick={() => toggle(b.id)} className="text-muted-foreground hover:text-foreground">
+                      {sel ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4" />}
+                    </button>
+                  </td>
+
                   <td className="px-3 py-2">
                     {isE
                       ? <input defaultValue={b.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -148,8 +211,9 @@ function BuildingsPage() {
               );
             })}
             {rows.length === 0 && (
-              <tr><td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">No buildings yet.</td></tr>
+              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No buildings yet.</td></tr>
             )}
+
           </tbody>
         </table>
       </div>

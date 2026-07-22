@@ -49,21 +49,35 @@ function AuditPage() {
     return true;
   }), [rows, days, action, q]);
 
+  function download(name: string, mime: string, body: string) {
+    const url = URL.createObjectURL(new Blob([body], { type: mime }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    URL.revokeObjectURL(url);
+  }
   function exportCsv() {
-    const rows2 = filtered.map((r) => [
+    // Full CSV including a serialized diff column so downstream tools get the
+    // change payload alongside the metadata.
+    const header = ["timestamp", "actor", "action", "entity", "entityId", "diff"];
+    const body = filtered.map((r) => [
       new Date(r.ts).toISOString(),
       r.actor?.email ?? "system",
       r.action, r.entity, r.entityId ?? "",
+      r.diff ? JSON.stringify(r.diff) : "",
     ]);
-    const csv = [["timestamp", "actor", "action", "entity", "entityId"], ...rows2]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+    const csv = [header, ...body]
+      .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
       .join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `audit-${Date.now()}.csv`; a.click();
-    URL.revokeObjectURL(url);
+    download(`audit-${Date.now()}.csv`, "text/csv", csv);
   }
+  function exportJson() {
+    download(`audit-${Date.now()}.json`, "application/json", JSON.stringify(filtered, null, 2));
+  }
+  async function copyDiff(row: AuditRow) {
+    try { await navigator.clipboard.writeText(JSON.stringify(row.diff, null, 2)); }
+    catch { /* ignore */ }
+  }
+
 
   return (
     <section className="space-y-4">
@@ -79,6 +93,10 @@ function AuditPage() {
           <button onClick={exportCsv} className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted">
             <Download className="h-4 w-4" /> CSV
           </button>
+          <button onClick={exportJson} className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted">
+            <Download className="h-4 w-4" /> JSON
+          </button>
+
         </div>
       </div>
 
@@ -123,8 +141,13 @@ function AuditPage() {
           </thead>
           <tbody>
             {filtered.map((r) => (
-              <FragmentRow key={r.id} r={r} open={openId === r.id} onToggle={() => setOpenId(openId === r.id ? null : r.id)} />
+              <FragmentRow key={r.id} r={r} open={openId === r.id}
+                onToggle={() => setOpenId(openId === r.id ? null : r.id)}
+                onCopy={() => copyDiff(r)}
+                onExport={() => download(`audit-${r.id}.json`, "application/json", JSON.stringify(r, null, 2))}
+              />
             ))}
+
             {filtered.length === 0 && (
               <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No activity matches your filters.</td></tr>
             )}
@@ -142,7 +165,9 @@ function actionColor(action: string) {
   return "text-foreground";
 }
 
-function FragmentRow({ r, open, onToggle }: { r: AuditRow; open: boolean; onToggle: () => void }) {
+function FragmentRow({ r, open, onToggle, onCopy, onExport }: {
+  r: AuditRow; open: boolean; onToggle: () => void; onCopy: () => void; onExport: () => void;
+}) {
   return (
     <>
       <tr className="border-t border-border">
@@ -162,6 +187,10 @@ function FragmentRow({ r, open, onToggle }: { r: AuditRow; open: boolean; onTogg
       {open && (
         <tr className="border-t border-border/50 bg-muted/30">
           <td colSpan={6} className="px-3 py-2">
+            <div className="mb-1 flex items-center gap-2 text-[11px]">
+              <button onClick={onCopy} className="rounded border border-border bg-background px-2 py-0.5 hover:bg-muted">Copy JSON</button>
+              <button onClick={onExport} className="rounded border border-border bg-background px-2 py-0.5 hover:bg-muted">Export row</button>
+            </div>
             <pre className="max-h-72 overflow-auto text-xs whitespace-pre-wrap">
               {JSON.stringify(r.diff, null, 2)}
             </pre>
@@ -171,3 +200,4 @@ function FragmentRow({ r, open, onToggle }: { r: AuditRow; open: boolean; onTogg
     </>
   );
 }
+

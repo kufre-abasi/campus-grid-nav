@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import React, { useEffect, useState } from 'react';
 import { api, API_URL, auth } from '@/lib/api';
-import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, RefreshCw, Upload } from 'lucide-react';
 
 export const Route = createFileRoute('/admin/imports')({ component: Imports });
 
@@ -60,6 +60,29 @@ function Imports() {
       (document.getElementById('import-file') as HTMLInputElement | null)?.form?.reset();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
+
+  function downloadErrorsCsv(job: Job) {
+    const rows = job.errors ?? [];
+    const csv = [["row", "message"], ...rows.map((r) => [r.row, r.message])]
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `import-${job.id}-errors.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  function retry(job: Job) {
+    // Recovery flow: pre-select the same kind + campus and jump the user to
+    // the upload form so they can re-submit a corrected file.
+    setKind(job.kind);
+    if ((job as any).campusId) setCampusId((job as any).campusId);
+    document.getElementById('import-file')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+
+
 
   const statusClass = (s: string) =>
     s === 'COMPLETED' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -154,8 +177,20 @@ function Imports() {
                     <tr className="border-t border-border bg-muted/40">
                       <td colSpan={9} className="px-4 py-3">
                         {hasErrors ? (
-                          <div className="space-y-1">
-                            <div className="text-xs font-semibold text-muted-foreground">Error rows</div>
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <div className="text-xs font-semibold text-muted-foreground">Error rows</div>
+                              <div className="flex gap-2">
+                                <button onClick={() => downloadErrorsCsv(j)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs hover:bg-muted">
+                                  <Download className="h-3 w-3" /> Errors CSV
+                                </button>
+                                <button onClick={() => retry(j)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20">
+                                  <Upload className="h-3 w-3" /> Retry with fixed file
+                                </button>
+                              </div>
+                            </div>
                             <div className="max-h-56 overflow-auto rounded border border-border bg-background">
                               <table className="w-full text-xs">
                                 <thead className="text-muted-foreground">
@@ -175,6 +210,7 @@ function Imports() {
                         ) : (
                           <p className="text-xs text-muted-foreground">No detailed errors reported for this job.</p>
                         )}
+
                       </td>
                     </tr>
                   )}

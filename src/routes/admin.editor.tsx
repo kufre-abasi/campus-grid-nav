@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, auth } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
-import { Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, X } from "lucide-react";
+import { Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
@@ -16,6 +16,13 @@ export const Route = createFileRoute("/admin/editor")({
   }),
   component: EditorPage,
 });
+
+/** History entry for undo — either a pending-vertex removal or a hard-delete of a saved row. */
+type UndoAction =
+  | { kind: "vertex" }
+  | { kind: "feature"; id: string }
+  | { kind: "building"; id: string };
+
 
 interface Campus { id: string; name: string; centerLat: number; centerLng: number }
 interface FeatureRow {
@@ -57,6 +64,8 @@ function EditorPage() {
   const [buildingLoc, setBuildingLoc] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<UndoAction[]>([]);
+
 
   useEffect(() => {
     api<Campus[]>("/campus").then((c) => { setCampuses(c); if (c[0]) setCampusId(c[0].id); }).catch((e) => setErr(e.message));
@@ -76,14 +85,42 @@ function EditorPage() {
     if (mode === "building") { setBuildingLoc([lat, lng]); return; }
     if (drawMode === "none") return;
     if (drawMode === "point") setPending([[lat, lng]]);
-    else setPending((p) => [...p, [lat, lng]]);
+    else {
+      setPending((p) => [...p, [lat, lng]]);
+      setUndoStack((s) => [...s, { kind: "vertex" }]);
+    }
   }
+
+  const undo = useCallback(async () => {
+    setUndoStack((stack) => {
+      const last = stack[stack.length - 1];
+      if (!last) return stack;
+      const next = stack.slice(0, -1);
+      if (last.kind === "vertex") {
+        setPending((p) => p.slice(0, -1));
+      } else if (last.kind === "feature") {
+        void api(`/features/${last.id}`, { method: "DELETE" }).then(reload).catch((e) => setErr(e.message));
+      } else if (last.kind === "building") {
+        void api(`/buildings/${last.id}`, { method: "DELETE" }).then(reload).catch((e) => setErr(e.message));
+      }
+      return next;
+    });
+  }, [campusId]);
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); void undo(); }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [undo]);
+
 
   async function saveFeature() {
     if (drawMode === "none" || pending.length === 0 || !campusId) return;
     setBusy(true); setErr(null);
     try {
-      await api("/features", {
+      const created = await api<{ id: string }>("/features", {
         method: "POST",
         body: JSON.stringify({
           campusId,
@@ -93,6 +130,9 @@ function EditorPage() {
           geojson: toGeoJSON(drawMode, pending),
         }),
       });
+      // Collapse any vertex-undos for the pending stroke and push a single
+      // "undo saved feature" entry that hard-deletes it via the API.
+      setUndoStack((s) => [...s.filter((x) => x.kind !== "vertex"), { kind: "feature", id: created.id }]);
       setPending([]); setName(""); setDrawMode("none");
       reload();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
@@ -102,7 +142,7 @@ function EditorPage() {
     if (!buildingLoc || !campusId) return;
     setBusy(true); setErr(null);
     try {
-      await api("/buildings", {
+      const created = await api<{ id: string }>("/buildings", {
         method: "POST",
         body: JSON.stringify({
           campusId,
@@ -111,10 +151,12 @@ function EditorPage() {
           lat: buildingLoc[0], lng: buildingLoc[1],
         }),
       });
+      setUndoStack((s) => [...s, { kind: "building", id: created.id }]);
       setBuildingLoc(null); setName("");
       reload();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
+
 
   async function delFeature(id: string) {
     if (!confirm("Delete this feature?")) return;
@@ -226,6 +268,17 @@ function EditorPage() {
               </>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={undo}
+            disabled={undoStack.length === 0}
+            title="Undo (Ctrl/⌘ + Z)"
+            className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+          >
+            <Undo2 className="h-3.5 w-3.5" /> Undo{undoStack.length ? ` (${undoStack.length})` : ""}
+          </button>
+
 
           {/* lists */}
           <div className="space-y-2 pt-2">
