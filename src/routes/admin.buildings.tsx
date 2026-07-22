@@ -50,6 +50,28 @@ function BuildingsPage() {
     try { await api(`/buildings/${id}`, { method: "DELETE" }); reload(); }
     catch (e: any) { setErr(e.message); }
   }
+
+  async function bulkApply(patch: Record<string, unknown>) {
+    if (selected.size === 0) return;
+    setBulkBusy(true); setErr(null);
+    try {
+      for (const id of selected) {
+        await api(`/buildings/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+      }
+      setSelected(new Set()); setBulkCategory(""); setBulkCampus("");
+      reload();
+    } catch (e: any) { setErr(e.message); } finally { setBulkBusy(false); }
+  }
+  async function bulkDelete() {
+    if (selected.size === 0) return;
+    if (!confirm(`Delete ${selected.size} building(s)?`)) return;
+    setBulkBusy(true); setErr(null);
+    try {
+      for (const id of selected) await api(`/buildings/${id}`, { method: "DELETE" });
+      setSelected(new Set()); reload();
+    } catch (e: any) { setErr(e.message); } finally { setBulkBusy(false); }
+  }
+
   async function create() {
     if (!campusId) return;
     try {
