@@ -122,10 +122,35 @@ function BuildingsPage() {
         </div>
       )}
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+          <span className="text-xs font-medium">{selected.size} selected</span>
+          <input value={bulkCategory} onChange={(e) => setBulkCategory(e.target.value)} placeholder="New category…"
+            className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
+          <button disabled={bulkBusy || !bulkCategory} onClick={() => bulkApply({ category: bulkCategory })}
+            className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50">Apply category</button>
+          <select value={bulkCampus} onChange={(e) => setBulkCampus(e.target.value)}
+            className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+            <option value="">Move to campus…</option>
+            {campuses.filter((c) => c.id !== campusId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <button disabled={bulkBusy || !bulkCampus} onClick={() => bulkApply({ campusId: bulkCampus })}
+            className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50">Move</button>
+          <button disabled={bulkBusy} onClick={bulkDelete}
+            className="ml-auto rounded-md border border-destructive/40 px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Delete selected</button>
+          <button onClick={() => setSelected(new Set())} className="rounded-md border border-border px-2 py-1 text-xs">Clear</button>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="bg-muted text-muted-foreground">
             <tr>
+              <th className="w-8 px-2 py-2">
+                <button onClick={toggleAll} className="text-muted-foreground hover:text-foreground">
+                  {allSelected ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+                </button>
+              </th>
               <th className="px-3 py-2 text-left">Name</th>
               <th className="px-3 py-2 text-left">Category</th>
               <th className="px-3 py-2 text-right">Lat</th>
@@ -136,8 +161,15 @@ function BuildingsPage() {
           <tbody>
             {rows.map((b) => {
               const isE = editing === b.id;
+              const sel = selected.has(b.id);
               return (
-                <tr key={b.id} className="border-t border-border">
+                <tr key={b.id} className={`border-t border-border ${sel ? "bg-primary/5" : ""}`}>
+                  <td className="px-2 py-2 text-center">
+                    <button onClick={() => toggle(b.id)} className="text-muted-foreground hover:text-foreground">
+                      {sel ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4" />}
+                    </button>
+                  </td>
+
                   <td className="px-3 py-2">
                     {isE
                       ? <input defaultValue={b.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -179,8 +211,9 @@ function BuildingsPage() {
               );
             })}
             {rows.length === 0 && (
-              <tr><td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">No buildings yet.</td></tr>
+              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No buildings yet.</td></tr>
             )}
+
           </tbody>
         </table>
       </div>
