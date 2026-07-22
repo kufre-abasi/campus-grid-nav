@@ -49,21 +49,35 @@ function AuditPage() {
     return true;
   }), [rows, days, action, q]);
 
+  function download(name: string, mime: string, body: string) {
+    const url = URL.createObjectURL(new Blob([body], { type: mime }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    URL.revokeObjectURL(url);
+  }
   function exportCsv() {
-    const rows2 = filtered.map((r) => [
+    // Full CSV including a serialized diff column so downstream tools get the
+    // change payload alongside the metadata.
+    const header = ["timestamp", "actor", "action", "entity", "entityId", "diff"];
+    const body = filtered.map((r) => [
       new Date(r.ts).toISOString(),
       r.actor?.email ?? "system",
       r.action, r.entity, r.entityId ?? "",
+      r.diff ? JSON.stringify(r.diff) : "",
     ]);
-    const csv = [["timestamp", "actor", "action", "entity", "entityId"], ...rows2]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+    const csv = [header, ...body]
+      .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
       .join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `audit-${Date.now()}.csv`; a.click();
-    URL.revokeObjectURL(url);
+    download(`audit-${Date.now()}.csv`, "text/csv", csv);
   }
+  function exportJson() {
+    download(`audit-${Date.now()}.json`, "application/json", JSON.stringify(filtered, null, 2));
+  }
+  async function copyDiff(row: AuditRow) {
+    try { await navigator.clipboard.writeText(JSON.stringify(row.diff, null, 2)); }
+    catch { /* ignore */ }
+  }
+
 
   return (
     <section className="space-y-4">
