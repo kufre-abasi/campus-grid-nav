@@ -269,6 +269,17 @@ function EditorPage() {
             )}
           </div>
 
+          <button
+            type="button"
+            onClick={undo}
+            disabled={undoStack.length === 0}
+            title="Undo (Ctrl/⌘ + Z)"
+            className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+          >
+            <Undo2 className="h-3.5 w-3.5" /> Undo{undoStack.length ? ` (${undoStack.length})` : ""}
+          </button>
+
+
           {/* lists */}
           <div className="space-y-2 pt-2">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Features ({features.length})</div>
