@@ -79,6 +79,9 @@ function Imports() {
     setKind(job.kind);
     if ((job as any).campusId) setCampusId((job as any).campusId);
     document.getElementById('import-file')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+
 
 
   const statusClass = (s: string) =>
