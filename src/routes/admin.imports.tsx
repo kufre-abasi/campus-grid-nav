@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import React, { useEffect, useState } from 'react';
 import { api, API_URL, auth } from '@/lib/api';
-import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, RefreshCw, Upload } from 'lucide-react';
 
 export const Route = createFileRoute('/admin/imports')({ component: Imports });
 
@@ -60,6 +60,26 @@ function Imports() {
       (document.getElementById('import-file') as HTMLInputElement | null)?.form?.reset();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
+
+  function downloadErrorsCsv(job: Job) {
+    const rows = job.errors ?? [];
+    const csv = [["row", "message"], ...rows.map((r) => [r.row, r.message])]
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `import-${job.id}-errors.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  function retry(job: Job) {
+    // Recovery flow: pre-select the same kind + campus and jump the user to
+    // the upload form so they can re-submit a corrected file.
+    setKind(job.kind);
+    if ((job as any).campusId) setCampusId((job as any).campusId);
+    document.getElementById('import-file')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
 
   const statusClass = (s: string) =>
     s === 'COMPLETED' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
