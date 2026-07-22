@@ -2,6 +2,14 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { api, auth, API_URL } from "@/lib/api";
 
+/** Hardcoded demo accounts — mirror backend/prisma/seed.ts. */
+const DEMO_ACCOUNTS = [
+  { role: "OWNER",  email: "owner@geogrid.local",  password: "owner123",  label: "Owner" },
+  { role: "ADMIN",  email: "admin@geogrid.local",  password: "admin123",  label: "Admin" },
+  { role: "EDITOR", email: "editor@geogrid.local", password: "editor123", label: "Editor" },
+  { role: "VIEWER", email: "viewer@geogrid.local", password: "viewer123", label: "Viewer" },
+] as const;
+
 export const Route = createFileRoute("/auth/login")({
   head: () => ({
     meta: [
@@ -12,6 +20,7 @@ export const Route = createFileRoute("/auth/login")({
   component: LoginPage,
 });
 
+
 function LoginPage() {
   const nav = useNavigate();
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -21,12 +30,15 @@ function LoginPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent, override?: { email: string; password: string }) {
     e.preventDefault();
     setBusy(true); setErr(null);
+    const creds = override ?? { email, password };
     try {
-      const path = mode === "login" ? "/auth/login" : "/auth/register";
-      const body = mode === "login" ? { email, password } : { email, password, displayName: name };
+      const path = mode === "login" || override ? "/auth/login" : "/auth/register";
+      const body = mode === "login" || override
+        ? { email: creds.email, password: creds.password }
+        : { email, password, displayName: name };
       const res = await api<{ accessToken: string; refreshToken: string; orgId?: string }>(path, {
         method: "POST",
         body: JSON.stringify(body),
@@ -37,6 +49,13 @@ function LoginPage() {
       setErr(e.message ?? "Something went wrong");
     } finally { setBusy(false); }
   }
+
+  function fill(a: typeof DEMO_ACCOUNTS[number]) {
+    setMode("login");
+    setEmail(a.email);
+    setPassword(a.password);
+  }
+
 
   return (
     <div className="min-h-screen bg-background text-foreground flex items-center justify-center px-4">
@@ -86,6 +105,30 @@ function LoginPage() {
           Continue with Google
         </a>
 
+        <div className="mt-6 rounded-lg border border-dashed border-border bg-muted/40 p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Demo accounts</span>
+            <span className="text-[10px] text-muted-foreground">click to sign in</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {DEMO_ACCOUNTS.map((a) => (
+              <button
+                key={a.email}
+                type="button"
+                disabled={busy}
+                onClick={(e) => { fill(a); void submit(e as any, { email: a.email, password: a.password }); }}
+                className="rounded-md border border-border bg-background px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-60"
+              >
+                <div className="font-medium">{a.label}</div>
+                <div className="truncate text-[10px] text-muted-foreground">{a.email}</div>
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[10px] text-muted-foreground">
+            Passwords match the role (e.g. <code className="rounded bg-background px-1">admin123</code>). Seed with <code className="rounded bg-background px-1">npm run seed</code> in <code>backend/</code>.
+          </p>
+        </div>
+
         <p className="mt-6 text-center text-sm text-muted-foreground">
           {mode === "login" ? "New here?" : "Have an account?"}{" "}
           <button onClick={() => setMode(mode === "login" ? "register" : "login")}
@@ -97,3 +140,4 @@ function LoginPage() {
     </div>
   );
 }
+
