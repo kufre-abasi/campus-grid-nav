@@ -93,6 +93,10 @@ function AuditPage() {
           <button onClick={exportCsv} className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted">
             <Download className="h-4 w-4" /> CSV
           </button>
+          <button onClick={exportJson} className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted">
+            <Download className="h-4 w-4" /> JSON
+          </button>
+
         </div>
       </div>
 
