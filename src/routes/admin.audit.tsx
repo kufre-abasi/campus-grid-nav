@@ -141,8 +141,13 @@ function AuditPage() {
           </thead>
           <tbody>
             {filtered.map((r) => (
-              <FragmentRow key={r.id} r={r} open={openId === r.id} onToggle={() => setOpenId(openId === r.id ? null : r.id)} />
+              <FragmentRow key={r.id} r={r} open={openId === r.id}
+                onToggle={() => setOpenId(openId === r.id ? null : r.id)}
+                onCopy={() => copyDiff(r)}
+                onExport={() => download(`audit-${r.id}.json`, "application/json", JSON.stringify(r, null, 2))}
+              />
             ))}
+
             {filtered.length === 0 && (
               <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No activity matches your filters.</td></tr>
             )}
@@ -160,7 +165,9 @@ function actionColor(action: string) {
   return "text-foreground";
 }
 
-function FragmentRow({ r, open, onToggle }: { r: AuditRow; open: boolean; onToggle: () => void }) {
+function FragmentRow({ r, open, onToggle, onCopy, onExport }: {
+  r: AuditRow; open: boolean; onToggle: () => void; onCopy: () => void; onExport: () => void;
+}) {
   return (
     <>
       <tr className="border-t border-border">
@@ -180,6 +187,10 @@ function FragmentRow({ r, open, onToggle }: { r: AuditRow; open: boolean; onTogg
       {open && (
         <tr className="border-t border-border/50 bg-muted/30">
           <td colSpan={6} className="px-3 py-2">
+            <div className="mb-1 flex items-center gap-2 text-[11px]">
+              <button onClick={onCopy} className="rounded border border-border bg-background px-2 py-0.5 hover:bg-muted">Copy JSON</button>
+              <button onClick={onExport} className="rounded border border-border bg-background px-2 py-0.5 hover:bg-muted">Export row</button>
+            </div>
             <pre className="max-h-72 overflow-auto text-xs whitespace-pre-wrap">
               {JSON.stringify(r.diff, null, 2)}
             </pre>
@@ -189,3 +200,4 @@ function FragmentRow({ r, open, onToggle }: { r: AuditRow; open: boolean; onTogg
     </>
   );
 }
+
