@@ -120,7 +120,7 @@ function EditorPage() {
     if (drawMode === "none" || pending.length === 0 || !campusId) return;
     setBusy(true); setErr(null);
     try {
-      await api("/features", {
+      const created = await api<{ id: string }>("/features", {
         method: "POST",
         body: JSON.stringify({
           campusId,
@@ -130,6 +130,9 @@ function EditorPage() {
           geojson: toGeoJSON(drawMode, pending),
         }),
       });
+      // Collapse any vertex-undos for the pending stroke and push a single
+      // "undo saved feature" entry that hard-deletes it via the API.
+      setUndoStack((s) => [...s.filter((x) => x.kind !== "vertex"), { kind: "feature", id: created.id }]);
       setPending([]); setName(""); setDrawMode("none");
       reload();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
@@ -139,7 +142,7 @@ function EditorPage() {
     if (!buildingLoc || !campusId) return;
     setBusy(true); setErr(null);
     try {
-      await api("/buildings", {
+      const created = await api<{ id: string }>("/buildings", {
         method: "POST",
         body: JSON.stringify({
           campusId,
@@ -148,10 +151,12 @@ function EditorPage() {
           lat: buildingLoc[0], lng: buildingLoc[1],
         }),
       });
+      setUndoStack((s) => [...s, { kind: "building", id: created.id }]);
       setBuildingLoc(null); setName("");
       reload();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
+
 
   async function delFeature(id: string) {
     if (!confirm("Delete this feature?")) return;
