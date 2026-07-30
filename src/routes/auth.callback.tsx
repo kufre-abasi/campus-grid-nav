@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { auth } from "@/lib/api";
+import { supabase } from "@/integrations/supabase/client";
+import { ensureWorkspace } from "@/lib/workspace.functions";
 
 export const Route = createFileRoute("/auth/callback")({
   component: Callback,
@@ -9,16 +11,25 @@ export const Route = createFileRoute("/auth/callback")({
 function Callback() {
   const nav = useNavigate();
   useEffect(() => {
-    const p = new URLSearchParams(window.location.search);
-    const accessToken = p.get("accessToken");
-    const refreshToken = p.get("refreshToken") ?? undefined;
-    const orgId = p.get("orgId") ?? undefined;
-    if (accessToken) {
-      auth.setSession({ accessToken, refreshToken, orgId });
+    (async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) {
+        nav({ to: "/auth/login" });
+        return;
+      }
+      try {
+        auth.clear();
+        const res = await ensureWorkspace();
+        if (res?.orgId) auth.setOrg(res.orgId);
+      } catch {
+        /* fall through to admin; it re-resolves the workspace */
+      }
       nav({ to: "/admin" });
-    } else {
-      nav({ to: "/auth/login" });
-    }
+    })();
   }, [nav]);
-  return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Signing you in…</div>;
+  return (
+    <div className="min-h-screen flex items-center justify-center text-muted-foreground">
+      Signing you in…
+    </div>
+  );
 }
