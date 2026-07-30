@@ -10,10 +10,11 @@ interface Me {
 interface OrgMembership { orgId: string; role: OrgRole; org: { id: string; name: string; slug: string } }
 
 export const Route = createFileRoute("/admin")({
-  beforeLoad: () => {
-    if (typeof window !== "undefined" && !localStorage.getItem("accessToken")) {
-      throw redirect({ to: "/auth/login" });
-    }
+  ssr: false,
+  beforeLoad: async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) throw redirect({ to: "/auth/login" });
   },
   head: () => ({
     meta: [
