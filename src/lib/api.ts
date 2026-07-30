@@ -360,7 +360,7 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
           .insert({ ...body, orgId, createdBy: userId } as never)
           .select("*")
           .single(),
-      );
+      ) as { id: string };
       await logAudit(orgId, "feature.create", "feature", row.id, body);
       return row as T;
     }
