@@ -897,9 +897,9 @@ function Index() {
 
           {/* Mobile bottom sheet trigger */}
           {isMobile && (
-            <div className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-[1200] flex justify-center p-3">
+            <div className="safe-bottom pointer-events-none fixed inset-x-0 bottom-2 z-[1200] flex justify-center p-3">
               <Sheet open={mobilePanel} onOpenChange={setMobilePanel}>
-                <SheetTrigger asChild>
+                <SheetTrigger asChild> 
                   <Button className="pointer-events-auto h-12 w-full max-w-md rounded-2xl shadow-2xl ring-1 ring-border/60">
                     <Navigation className="h-4 w-4" /> Open navigator
                   </Button>
