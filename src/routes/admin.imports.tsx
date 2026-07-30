@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import React, { useEffect, useState } from 'react';
-import { api, API_URL, auth } from '@/lib/api';
+import { api } from '@/lib/api';
+import { downloadTemplate, runImport } from '@/lib/import-runner';
 import { ChevronDown, ChevronRight, Download, RefreshCw, Upload } from 'lucide-react';
 
 export const Route = createFileRoute('/admin/imports')({ component: Imports });
@@ -120,7 +121,7 @@ function Imports() {
           <button disabled={busy} className="rounded-md bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-60">
             {busy ? 'Uploading…' : 'Upload'}
           </button>
-          <a href={`${API_URL}/imports/templates/${kind.toLowerCase()}`} className="text-sm text-primary underline">Download template</a>
+          <button type="button" onClick={() => downloadTemplate(kind)} className="text-sm text-primary underline">Download template</button>
         </div>
         {err && <p className="text-sm text-destructive">{err}</p>}
       </form>
