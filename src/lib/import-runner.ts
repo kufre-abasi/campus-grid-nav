@@ -185,14 +185,14 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
           const type = String(r.type ?? "").trim().toUpperCase();
           if (!["POINT", "LINE", "LINESTRING", "POLYGON"].includes(type))
             throw new Error("type must be POINT, LINE or POLYGON");
-          const geometry = wktToGeoJson(String(r.geometryWKT ?? ""));
+          const geojson = wktToGeoJson(String(r.geometryWKT ?? ""));
           const { error } = await supabase.from("features").insert({
             orgId,
             campusId,
             type: type === "LINESTRING" ? "LINE" : type,
             name: String(r.name ?? "") || "Untitled",
             category: String(r.category ?? "") || undefined,
-            geometry: geometry as never,
+            geojson: geojson as never,
             createdBy: userId,
           });
           if (error) throw new Error(error.message);
