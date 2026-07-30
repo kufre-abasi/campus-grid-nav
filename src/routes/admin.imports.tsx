@@ -44,17 +44,9 @@ function Imports() {
     if (!file || !campusId) { setErr('Pick a file and campus'); return; }
     setBusy(true); setErr(null);
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const r = await fetch(`${API_URL}/imports/${kind.toLowerCase()}?campusId=${encodeURIComponent(campusId)}`, {
-        method: 'POST',
-        headers: {
-          ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
-          ...(auth.orgId ? { 'X-Org-Id': auth.orgId } : {}),
-        },
-        body: fd,
-      });
-      if (!r.ok) throw new Error(await r.text());
+      const me = await api<{ orgId: string | null }>('/auth/me');
+      if (!me.orgId) throw new Error('No workspace selected');
+      await runImport({ kind, orgId: me.orgId, campusId, file });
       await reload();
       setFile(null);
       (document.getElementById('import-file') as HTMLInputElement | null)?.form?.reset();
