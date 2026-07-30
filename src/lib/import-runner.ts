@@ -76,9 +76,9 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
       status: "RUNNING",
       filename: file.name,
       createdBy: userId,
-    })
+    } as never)
     .select("id")
-    .single();
+    .single() as { data: { id: string }; error: { message: string } | null };
   if (jobErr) throw new Error(jobErr.message);
 
   const errors: RowError[] = [];
@@ -124,8 +124,8 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             col,
             centerLat,
             centerLng,
-            label: String(r.label ?? "") || null,
-            notes: String(r.notes ?? "") || null,
+            label: String(r.label ?? "") || undefined,
+            notes: String(r.notes ?? "") || undefined,
           };
 
           if (existing) {
@@ -156,10 +156,10 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             orgId,
             campusId,
             name,
-            category: String(r.category ?? "") || null,
+            category: String(r.category ?? "") || undefined,
             lat,
             lng,
-            description: String(r.description ?? "") || null,
+            description: String(r.description ?? "") || undefined,
           };
 
           const { data: existing } = await supabase
@@ -190,8 +190,8 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             orgId,
             campusId,
             type: type === "LINESTRING" ? "LINE" : type,
-            name: String(r.name ?? "") || null,
-            category: String(r.category ?? "") || null,
+            name: String(r.name ?? "") || undefined,
+            category: String(r.category ?? "") || undefined,
             geometry: geometry as never,
             createdBy: userId,
           });
@@ -206,7 +206,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
     await supabase
       .from("import_jobs")
       .update({
-        status: errors.length === total && total > 0 ? "FAILED" : "COMPLETED",
+        status: (errors.length === total && total > 0 ? "FAILED" : "COMPLETED") as never,
         totalRows: total,
         createdCount: created,
         updatedCount: updated,
@@ -219,7 +219,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
     await supabase
       .from("import_jobs")
       .update({
-        status: "FAILED",
+        status: "FAILED" as never,
         totalRows: total,
         errorCount: errors.length + 1,
         errors: [
