@@ -1,54 +1,400 @@
-export const API_URL = (import.meta.env.VITE_API_URL as string) ?? "http://localhost:3000";
+import { supabase } from "@/integrations/supabase/client";
 
-const TOKEN_KEY = "accessToken";
-const REFRESH_KEY = "refreshToken";
 const ORG_KEY = "orgId";
 
+/** Legacy export kept for compatibility; the app now talks to Lovable Cloud directly. */
+export const API_URL = "";
+
 export const auth = {
-  get token() {
-    try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
-  },
-  get refresh() {
-    try { return localStorage.getItem(REFRESH_KEY); } catch { return null; }
-  },
   get orgId() {
-    try { return localStorage.getItem(ORG_KEY); } catch { return null; }
-  },
-  setSession({ accessToken, refreshToken, orgId }: { accessToken: string; refreshToken?: string; orgId?: string | null }) {
     try {
-      localStorage.setItem(TOKEN_KEY, accessToken);
-      if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken);
-      if (orgId) localStorage.setItem(ORG_KEY, orgId);
-    } catch {}
+      return localStorage.getItem(ORG_KEY);
+    } catch {
+      return null;
+    }
   },
   setOrg(orgId: string) {
-    try { localStorage.setItem(ORG_KEY, orgId); } catch {}
+    try {
+      localStorage.setItem(ORG_KEY, orgId);
+    } catch {
+      /* ignore */
+    }
   },
   clear() {
     try {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(REFRESH_KEY);
       localStorage.removeItem(ORG_KEY);
-    } catch {}
+    } catch {
+      /* ignore */
+    }
   },
-  isAuthed() {
-    return !!this.token;
+  async signOut() {
+    this.clear();
+    await supabase.auth.signOut();
   },
 };
 
-export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (auth.token) headers.set("Authorization", `Bearer ${auth.token}`);
-  if (auth.orgId) headers.set("X-Org-Id", auth.orgId);
-  if (init.body && !headers.has("Content-Type") && !(init.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
+type Role = "VIEWER" | "EDITOR" | "ADMIN" | "OWNER";
+
+async function currentUserId() {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) throw new Error("Unauthorized");
+  return data.user.id;
+}
+
+async function resolveOrgId() {
+  const stored = auth.orgId;
+  if (stored) return stored;
+  const userId = await currentUserId();
+  const { data } = await supabase
+    .from("memberships")
+    .select("orgId")
+    .eq("userId", userId)
+    .limit(1);
+  const id = data?.[0]?.orgId;
+  if (!id) throw new Error("No workspace found for this account");
+  if (id) auth.setOrg(id);
+  return id;
+}
+
+function unwrap<T>(res: { data: T | null; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message);
+  return res.data as T;
+}
+
+async function logAudit(
+  orgId: string,
+  action: string,
+  entity: string,
+  entityId?: string | null,
+  diff?: unknown,
+) {
+  try {
+    const userId = await currentUserId();
+    await supabase.from("audit_logs").insert({
+      orgId,
+      userId,
+      action,
+      entity,
+      entityId: entityId ?? null,
+      diff: (diff ?? null) as never,
+    });
+  } catch {
+    /* audit failures must never break the action */
   }
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(text || `Request failed (${res.status})`);
+}
+
+/**
+ * Thin data layer over Lovable Cloud that preserves the REST-ish call sites
+ * used across the admin UI (and mirrors the NestJS API in /backend).
+ */
+export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const [rawPath, rawQuery] = path.split("?");
+  const q = new URLSearchParams(rawQuery ?? "");
+  const seg = rawPath.split("/").filter(Boolean);
+  const body = init.body ? JSON.parse(init.body as string) : undefined;
+
+  // ---------- auth ----------
+  if (rawPath === "/auth/me") {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) throw new Error("Unauthorized");
+    const orgId = await resolveOrgId().catch(() => null);
+    const [{ data: profile }, { data: membership }] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", data.user.id).maybeSingle(),
+      orgId
+        ? supabase
+            .from("memberships")
+            .select("role")
+            .eq("userId", data.user.id)
+            .eq("orgId", orgId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    return {
+      id: data.user.id,
+      email: data.user.email,
+      displayName: profile?.displayName ?? data.user.email,
+      role: "USER",
+      orgId,
+      orgRole: (membership as { role?: Role } | null)?.role ?? null,
+    } as T;
   }
-  if (res.status === 204) return undefined as T;
-  const ct = res.headers.get("content-type") ?? "";
-  return (ct.includes("application/json") ? await res.json() : (await res.text() as any)) as T;
+
+  // ---------- organizations ----------
+  if (rawPath === "/orgs" && method === "GET") {
+    const userId = await currentUserId();
+    const rows = unwrap(
+      await supabase
+        .from("memberships")
+        .select("orgId, role, organizations(id, name, slug)")
+        .eq("userId", userId),
+    );
+    return (rows ?? []).map((r: Record<string, unknown>) => ({
+      orgId: r.orgId,
+      role: r.role,
+      org: r.organizations,
+    })) as T;
+  }
+
+  if (rawPath === "/orgs/current/stats") {
+    const orgId = await resolveOrgId();
+    const count = async (table: string) =>
+      (
+        await supabase
+          .from(table as never)
+          .select("id", { count: "exact", head: true })
+          .eq("orgId", orgId)
+      ).count ?? 0;
+    const [campuses, grids, buildings, features, members, imports] = await Promise.all([
+      count("campuses"),
+      count("grids"),
+      count("buildings"),
+      count("features"),
+      count("memberships"),
+      count("import_jobs"),
+    ]);
+    return { campuses, grids, buildings, features, members, imports } as T;
+  }
+
+  if (rawPath === "/orgs/current/members" && method === "GET") {
+    const orgId = await resolveOrgId();
+    const rows = unwrap(
+      await supabase
+        .from("memberships")
+        .select('userId, role, createdAt, profiles:"userId"(id, email, "displayName", "avatarUrl")')
+        .eq("orgId", orgId)
+        .order("createdAt"),
+    );
+    return (rows ?? []).map((r: Record<string, unknown>) => ({
+      userId: r.userId,
+      role: r.role,
+      createdAt: r.createdAt,
+      user: (r.profiles as unknown) ?? { id: r.userId, email: "unknown" },
+    })) as T;
+  }
+
+  if (rawPath === "/orgs/current/invites" && method === "POST") {
+    const orgId = await resolveOrgId();
+    const { inviteMember } = await import("./workspace.functions");
+    return (await inviteMember({
+      data: { orgId, email: body.email, role: body.role },
+    })) as T;
+  }
+
+  if (seg[0] === "orgs" && seg[1] === "current" && seg[2] === "members" && seg[3]) {
+    const orgId = await resolveOrgId();
+    const userId = seg[3];
+    if (method === "PATCH") {
+      unwrap(
+        await supabase
+          .from("memberships")
+          .update({ role: body.role })
+          .eq("orgId", orgId)
+          .eq("userId", userId)
+          .select("id"),
+      );
+      await logAudit(orgId, "member.role", "membership", userId, { role: body.role });
+      return { ok: true } as T;
+    }
+    if (method === "DELETE") {
+      unwrap(
+        await supabase
+          .from("memberships")
+          .delete()
+          .eq("orgId", orgId)
+          .eq("userId", userId)
+          .select("id"),
+      );
+      await logAudit(orgId, "member.remove", "membership", userId);
+      return { ok: true } as T;
+    }
+  }
+
+  if (rawPath === "/orgs/current/audit") {
+    const orgId = await resolveOrgId();
+    let query = supabase
+      .from("audit_logs")
+      .select("*")
+      .eq("orgId", orgId)
+      .order("ts", { ascending: false })
+      .limit(Math.min(Number(q.get("take")) || 100, 500));
+    if (q.get("entity")) query = query.eq("entity", q.get("entity")!);
+    if (q.get("entityId")) query = query.eq("entityId", q.get("entityId")!);
+    const rows = unwrap(await query) ?? [];
+    const ids = Array.from(new Set(rows.map((r) => r.userId).filter(Boolean))) as string[];
+    const { data: people } = ids.length
+      ? await supabase.from("profiles").select("id, email, displayName").in("id", ids)
+      : { data: [] };
+    const map = new Map((people ?? []).map((p) => [p.id, p]));
+    return rows.map((r) => ({ ...r, actor: r.userId ? (map.get(r.userId) ?? null) : null }) ) as T;
+  }
+
+  // ---------- campuses ----------
+  if (rawPath === "/campus" && method === "GET") {
+    const orgId = await resolveOrgId();
+    return (unwrap(
+      await supabase.from("campuses").select("*").eq("orgId", orgId).order("name"),
+    ) ?? []) as T;
+  }
+  if (rawPath === "/campus" && method === "POST") {
+    const orgId = await resolveOrgId();
+    const row = unwrap(
+      await supabase.from("campuses").insert({ ...body, orgId }).select("*").single(),
+    );
+    await logAudit(orgId, "campus.create", "campus", row.id, body);
+    return row as T;
+  }
+
+  // ---------- grids ----------
+  if (seg[0] === "grids") {
+    const orgId = await resolveOrgId();
+    if (seg.length === 1 && method === "GET") {
+      let query = supabase
+        .from("grids")
+        .select("*")
+        .eq("orgId", orgId)
+        .order("row")
+        .order("col");
+      if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
+      return (unwrap(await query) ?? []) as T;
+    }
+    if (seg.length === 1 && method === "POST") {
+      const row = unwrap(
+        await supabase.from("grids").insert({ ...body, orgId }).select("*").single(),
+      );
+      await logAudit(orgId, "grid.create", "grid", row.id, body);
+      return row as T;
+    }
+    if (seg[2] === "history") {
+      const rows =
+        unwrap(
+          await supabase
+            .from("audit_logs")
+            .select("*")
+            .eq("orgId", orgId)
+            .eq("entity", "grid")
+            .eq("entityId", seg[1])
+            .order("ts", { ascending: false }),
+        ) ?? [];
+      const ids = Array.from(new Set(rows.map((r) => r.userId).filter(Boolean))) as string[];
+      const { data: people } = ids.length
+        ? await supabase.from("profiles").select("id, email, displayName").in("id", ids)
+        : { data: [] };
+      const map = new Map((people ?? []).map((p) => [p.id, p]));
+      return rows.map((r) => ({ ...r, actor: r.userId ? (map.get(r.userId) ?? null) : null })) as T;
+    }
+    if (seg.length === 2 && method === "PATCH") {
+      const { data: before } = await supabase.from("grids").select("*").eq("id", seg[1]).single();
+      const row = unwrap(
+        await supabase
+          .from("grids")
+          .update({
+            ...body,
+            version: (before?.version ?? 1) + 1,
+            updatedAt: new Date().toISOString(),
+          })
+          .eq("id", seg[1])
+          .select("*")
+          .single(),
+      );
+      await logAudit(orgId, "grid.update", "grid", seg[1], { before, after: row });
+      return row as T;
+    }
+    if (seg.length === 2 && method === "DELETE") {
+      unwrap(await supabase.from("grids").delete().eq("id", seg[1]).select("id"));
+      await logAudit(orgId, "grid.delete", "grid", seg[1]);
+      return { ok: true } as T;
+    }
+  }
+
+  // ---------- buildings ----------
+  if (seg[0] === "buildings") {
+    const orgId = await resolveOrgId();
+    if (seg.length === 1 && method === "GET") {
+      let query = supabase.from("buildings").select("*").eq("orgId", orgId).order("name");
+      if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
+      if (q.get("q")) query = query.ilike("name", `%${q.get("q")}%`);
+      return (unwrap(await query) ?? []) as T;
+    }
+    if (seg.length === 1 && method === "POST") {
+      const row = unwrap(
+        await supabase.from("buildings").insert({ ...body, orgId }).select("*").single(),
+      );
+      await logAudit(orgId, "building.create", "building", row.id, body);
+      return row as T;
+    }
+    if (seg.length === 2 && method === "PATCH") {
+      const row = unwrap(
+        await supabase
+          .from("buildings")
+          .update({ ...body, updatedAt: new Date().toISOString() })
+          .eq("id", seg[1])
+          .select("*")
+          .single(),
+      );
+      await logAudit(orgId, "building.update", "building", seg[1], body);
+      return row as T;
+    }
+    if (seg.length === 2 && method === "DELETE") {
+      unwrap(await supabase.from("buildings").delete().eq("id", seg[1]).select("id"));
+      await logAudit(orgId, "building.delete", "building", seg[1]);
+      return { ok: true } as T;
+    }
+  }
+
+  // ---------- features ----------
+  if (seg[0] === "features") {
+    const orgId = await resolveOrgId();
+    if (seg.length === 1 && method === "GET") {
+      let query = supabase.from("features").select("*").eq("orgId", orgId).order("updatedAt", {
+        ascending: false,
+      });
+      if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
+      return (unwrap(await query) ?? []) as T;
+    }
+    if (seg.length === 1 && method === "POST") {
+      const userId = await currentUserId();
+      const row = unwrap(
+        await supabase
+          .from("features")
+          .insert({ ...body, orgId, createdBy: userId })
+          .select("*")
+          .single(),
+      );
+      await logAudit(orgId, "feature.create", "feature", row.id, body);
+      return row as T;
+    }
+    if (seg.length === 2 && method === "PATCH") {
+      const row = unwrap(
+        await supabase
+          .from("features")
+          .update({ ...body, updatedAt: new Date().toISOString() })
+          .eq("id", seg[1])
+          .select("*")
+          .single(),
+      );
+      await logAudit(orgId, "feature.update", "feature", seg[1], body);
+      return row as T;
+    }
+    if (seg.length === 2 && method === "DELETE") {
+      unwrap(await supabase.from("features").delete().eq("id", seg[1]).select("id"));
+      await logAudit(orgId, "feature.delete", "feature", seg[1]);
+      return { ok: true } as T;
+    }
+  }
+
+  // ---------- imports ----------
+  if (rawPath === "/imports" && method === "GET") {
+    const orgId = await resolveOrgId();
+    return (unwrap(
+      await supabase
+        .from("import_jobs")
+        .select("*")
+        .eq("orgId", orgId)
+        .order("createdAt", { ascending: false })
+        .limit(50),
+    ) ?? []) as T;
+  }
+
+  throw new Error(`Unsupported request: ${method} ${path}`);
 }
