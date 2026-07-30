@@ -46,7 +46,7 @@ function AdminLayout() {
       } catch (e: any) {
         setErr(e.message);
         if (String(e.message).includes("401") || String(e.message).toLowerCase().includes("unauthorized")) {
-          auth.clear();
+          void auth.signOut();
           nav({ to: "/auth/login" });
         }
       }
@@ -61,8 +61,8 @@ function AdminLayout() {
     window.location.reload();
   }
 
-  function signOut() {
-    auth.clear();
+  async function signOut() {
+    await auth.signOut();
     nav({ to: "/auth/login" });
   }
 
