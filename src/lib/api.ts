@@ -239,8 +239,8 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   if (rawPath === "/campus" && method === "POST") {
     const orgId = await resolveOrgId();
     const row = unwrap(
-      await supabase.from("campuses").insert({ ...body, orgId }).select("*").single(),
-    );
+      await supabase.from("campuses").insert({ ...body, orgId } as never).select("*").single(),
+    ) as { id: string };
     await logAudit(orgId, "campus.create", "campus", row.id, body);
     return row as T;
   }
@@ -260,8 +260,8 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
     }
     if (seg.length === 1 && method === "POST") {
       const row = unwrap(
-        await supabase.from("grids").insert({ ...body, orgId }).select("*").single(),
-      );
+        await supabase.from("grids").insert({ ...body, orgId } as never).select("*").single(),
+      ) as { id: string };
       await logAudit(orgId, "grid.create", "grid", row.id, body);
       return row as T;
     }
@@ -318,8 +318,8 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
     }
     if (seg.length === 1 && method === "POST") {
       const row = unwrap(
-        await supabase.from("buildings").insert({ ...body, orgId }).select("*").single(),
-      );
+        await supabase.from("buildings").insert({ ...body, orgId } as never).select("*").single(),
+      ) as { id: string };
       await logAudit(orgId, "building.create", "building", row.id, body);
       return row as T;
     }
@@ -357,7 +357,7 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
       const row = unwrap(
         await supabase
           .from("features")
-          .insert({ ...body, orgId, createdBy: userId })
+          .insert({ ...body, orgId, createdBy: userId } as never)
           .select("*")
           .single(),
       );
