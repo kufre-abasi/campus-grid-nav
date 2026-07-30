@@ -190,7 +190,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             orgId,
             campusId,
             type: type === "LINESTRING" ? "LINE" : type,
-            name: String(r.name ?? "") || undefined,
+            name: String(r.name ?? "") || "Untitled",
             category: String(r.category ?? "") || undefined,
             geometry: geometry as never,
             createdBy: userId,
@@ -206,28 +206,28 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
     await supabase
       .from("import_jobs")
       .update({
-        status: (errors.length === total && total > 0 ? "FAILED" : "COMPLETED") as never,
+        status: errors.length === total && total > 0 ? "FAILED" : "COMPLETED",
         totalRows: total,
         createdCount: created,
         updatedCount: updated,
         errorCount: errors.length,
-        errors: errors as never,
+        errors,
         finishedAt: new Date().toISOString(),
-      })
+      } as never)
       .eq("id", job.id);
   } catch (e) {
     await supabase
       .from("import_jobs")
       .update({
-        status: "FAILED" as never,
+        status: "FAILED",
         totalRows: total,
         errorCount: errors.length + 1,
         errors: [
           ...errors,
           { row: 0, message: e instanceof Error ? e.message : String(e) },
-        ] as never,
+        ],
         finishedAt: new Date().toISOString(),
-      })
+      } as never)
       .eq("id", job.id);
     throw e;
   }
