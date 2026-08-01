@@ -96,10 +96,14 @@ export const inviteMember = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: allowed } = await context.supabase.rpc("has_org_role", {
-      _org: data.orgId,
-      _min: "ADMIN",
-    });
+    const { data: membership } = await context.supabase
+      .from("memberships")
+      .select("role")
+      .eq("orgId", data.orgId)
+      .eq("userId", context.userId)
+      .maybeSingle();
+    const allowed =
+      membership?.role === "ADMIN" || membership?.role === "OWNER";
     if (!allowed) throw new Error("Forbidden: admin role required");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
