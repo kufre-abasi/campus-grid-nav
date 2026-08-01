@@ -438,11 +438,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      has_org_role: {
-        Args: { _min: Database["public"]["Enums"]["org_role"]; _org: string }
-        Returns: boolean
-      }
-      shares_org: { Args: { _user: string }; Returns: boolean }
+      [_ in never]: never
     }
     Enums: {
       org_role: "VIEWER" | "EDITOR" | "ADMIN" | "OWNER"
