@@ -222,7 +222,7 @@ export const seedDemoAccounts = createServerFn({ method: "POST" }).handler(async
   if (!campus) {
     const { data: newCampus } = await supabaseAdmin
       .from("campuses")
-      .insert({ orgId, name: "Main Campus", centerLat: 5.1471, centerLng: 7.9028 })
+      .insert({ orgId, name: "University of Uyo — Main Campus", centerLat: 5.040782, centerLng: 7.976847 })
       .select("id")
       .single();
 
@@ -236,16 +236,17 @@ export const seedDemoAccounts = createServerFn({ method: "POST" }).handler(async
             geocode: `SQ${r * 10 + c + 1}`,
             row: r,
             col: c,
-            centerLat: 5.1471 + (r - 5) * 0.00045,
-            centerLng: 7.9028 + (c - 5) * 0.00045,
+            centerLat: 5.040782 + (r - 4.5) * 0.000449,
+            centerLng: 7.976847 + (c - 4.5) * 0.000451,
           });
         }
       }
       await supabaseAdmin.from("grids").insert(grids);
       await supabaseAdmin.from("buildings").insert([
-        { orgId, campusId: newCampus.id, name: "Main Library", category: "academic", lat: 5.1473, lng: 7.903 },
-        { orgId, campusId: newCampus.id, name: "Faculty of Engineering", category: "academic", lat: 5.1465, lng: 7.9021 },
-        { orgId, campusId: newCampus.id, name: "Student Centre", category: "amenity", lat: 5.1478, lng: 7.9035 },
+        { orgId, campusId: newCampus.id, name: "Central Administrative Block", category: "administration", lat: 5.040782, lng: 7.976847 },
+        { orgId, campusId: newCampus.id, name: "Main Library", category: "academic", lat: 5.04123, lng: 7.97730 },
+        { orgId, campusId: newCampus.id, name: "Faculty of Engineering", category: "academic", lat: 5.04010, lng: 7.97640 },
+        { orgId, campusId: newCampus.id, name: "Student Centre", category: "amenity", lat: 5.04150, lng: 7.97600 },
       ]);
     }
   }
