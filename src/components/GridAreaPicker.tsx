@@ -1,0 +1,121 @@
+import { useEffect, useMemo, useRef } from "react";
+import { MapContainer, TileLayer, Rectangle, Marker, useMap, useMapEvents } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { buildGridCells, gridBounds, specFromBounds, type GridSpec } from "@/lib/grid-builder";
+
+const handleIcon = (label: string) =>
+  L.divIcon({
+    className: "",
+    html: `<div style="
+      width:22px;height:22px;border-radius:6px;
+      background:var(--primary, #004741);color:#fff;
+      display:flex;align-items:center;justify-content:center;
+      font-size:11px;font-weight:700;
+      box-shadow:0 2px 8px rgba(0,0,0,.35), 0 0 0 2px rgba(255,255,255,.85);
+      cursor:grab;">${label}</div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  });
+
+interface Props {
+  spec: GridSpec;
+  theme?: "light" | "dark";
+  /** Emitted while dragging the grid body or resize handle. */
+  onChange: (spec: GridSpec) => void;
+}
+
+function Recenter({ spec }: { spec: GridSpec }) {
+  const map = useMap();
+  const last = useRef("");
+  useEffect(() => {
+    const key = `${spec.centerLat.toFixed(5)}:${spec.centerLng.toFixed(5)}`;
+    if (last.current === key) return;
+    last.current = key;
+    map.setView([spec.centerLat, spec.centerLng], map.getZoom(), { animate: true });
+  }, [map, spec.centerLat, spec.centerLng]);
+  return null;
+}
+
+function ClickToPlace({ spec, onChange }: Props) {
+  useMapEvents({
+    click(e) {
+      onChange({ ...spec, centerLat: e.latlng.lat, centerLng: e.latlng.lng });
+    },
+  });
+  return null;
+}
+
+/** Interactive grid placement: drag to move, drag the corner to resize. */
+export default function GridAreaPicker({ spec, theme = "light", onChange }: Props) {
+  const bounds = useMemo(() => gridBounds(spec), [spec]);
+  const cells = useMemo(
+    () => (spec.rows * spec.cols <= 1200 ? buildGridCells(spec) : []),
+    [spec],
+  );
+
+  const tiles =
+    theme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+
+  const [[south, west], [north, east]] = bounds;
+
+  return (
+    <MapContainer
+      center={[spec.centerLat, spec.centerLng]}
+      zoom={16}
+      className="h-full w-full"
+      scrollWheelZoom
+    >
+      <TileLayer url={tiles} attribution="&copy; OpenStreetMap, &copy; CARTO" />
+      <Recenter spec={spec} />
+      <ClickToPlace spec={spec} onChange={onChange} />
+
+      <Rectangle
+        bounds={bounds}
+        pathOptions={{ color: "#0ea5a2", weight: 2, fillOpacity: 0.08 }}
+      />
+      {cells.map((c) => (
+        <Rectangle
+          key={c.geocode}
+          bounds={c.bounds}
+          pathOptions={{ color: "#0ea5a2", weight: 0.5, opacity: 0.5, fillOpacity: 0 }}
+        />
+      ))}
+
+      {/* Move handle (grid centre) */}
+      <Marker
+        position={[spec.centerLat, spec.centerLng]}
+        icon={handleIcon("✥")}
+        draggable
+        eventHandlers={{
+          drag: (e) => {
+            const { lat, lng } = (e.target as L.Marker).getLatLng();
+            onChange({ ...spec, centerLat: lat, centerLng: lng });
+          },
+        }}
+      />
+
+      {/* Resize handle (north-east corner) */}
+      <Marker
+        position={[north, east]}
+        icon={handleIcon("⤡")}
+        draggable
+        eventHandlers={{
+          drag: (e) => {
+            const { lat, lng } = (e.target as L.Marker).getLatLng();
+            const next = specFromBounds(
+              [
+                [Math.min(south, lat), Math.min(west, lng)],
+                [Math.max(south, lat), Math.max(west, lng)],
+              ],
+              spec.sizeM,
+            );
+            onChange({ ...spec, rows: next.rows, cols: next.cols, centerLat: next.centerLat, centerLng: next.centerLng });
+          },
+        }}
+      />
+    </MapContainer>
+  );
+}
