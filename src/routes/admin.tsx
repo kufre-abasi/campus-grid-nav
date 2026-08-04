@@ -71,6 +71,7 @@ function AdminLayout() {
     { to: "/admin/editor", label: "Editor", min: "EDITOR" },
     { to: "/admin/members", label: "Members", min: "ADMIN" },
     { to: "/admin/imports", label: "Imports", min: "EDITOR" },
+    { to: "/admin/campuses", label: "Campuses", min: "ADMIN" },
     { to: "/admin/grids", label: "Grids", min: "EDITOR" },
     { to: "/admin/buildings", label: "Buildings", min: "VIEWER" },
     { to: "/admin/features", label: "Features", min: "VIEWER" },

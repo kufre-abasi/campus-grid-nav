@@ -111,25 +111,37 @@ export type Database = {
       }
       campuses: {
         Row: {
+          address: string | null
           centerLat: number
           centerLng: number
           createdAt: string
+          gridCols: number
+          gridRows: number
+          gridSizeM: number
           id: string
           name: string
           orgId: string
         }
         Insert: {
+          address?: string | null
           centerLat?: number
           centerLng?: number
           createdAt?: string
+          gridCols?: number
+          gridRows?: number
+          gridSizeM?: number
           id?: string
           name: string
           orgId: string
         }
         Update: {
+          address?: string | null
           centerLat?: number
           centerLng?: number
           createdAt?: string
+          gridCols?: number
+          gridRows?: number
+          gridSizeM?: number
           id?: string
           name?: string
           orgId?: string

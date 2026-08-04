@@ -1,0 +1,5 @@
+ALTER TABLE public.campuses
+  ADD COLUMN IF NOT EXISTS address text,
+  ADD COLUMN IF NOT EXISTS "gridRows" integer NOT NULL DEFAULT 10,
+  ADD COLUMN IF NOT EXISTS "gridCols" integer NOT NULL DEFAULT 10,
+  ADD COLUMN IF NOT EXISTS "gridSizeM" integer NOT NULL DEFAULT 50;
