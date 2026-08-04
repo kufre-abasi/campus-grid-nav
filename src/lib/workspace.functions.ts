@@ -76,7 +76,7 @@ export const ensureWorkspace = createServerFn({ method: "POST" })
         .insert({ orgId: org.id, userId, role: "OWNER" });
       await supabaseAdmin
         .from("campuses")
-        .insert({ orgId: org.id, name: "Main Campus", centerLat: 5.1471, centerLng: 7.9028 });
+        .insert({ orgId: org.id, name: "University of Uyo — Main Campus", centerLat: 5.040782, centerLng: 7.976847 });
       return { orgId: org.id, created: true };
     }
 
