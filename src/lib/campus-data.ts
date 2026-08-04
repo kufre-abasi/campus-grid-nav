@@ -1,6 +1,6 @@
-// Mock campus data: grid-based geocoding system
-// Campus center: ~University of Uyo coords as example
-export const CAMPUS_CENTER: [number, number] = [5.0372, 7.9123];
+// Campus data: grid-based geocoding system
+// Anchor: Central Administrative Block, University of Uyo, Main Campus (2XRG+CRM, Uyo)
+export const CAMPUS_CENTER: [number, number] = [5.040782, 7.976847];
 
 export const GRID_SIZE_M = 50;
 // Approx degrees per meter
