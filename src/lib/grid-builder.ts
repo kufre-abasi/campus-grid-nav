@@ -97,3 +97,105 @@ export function specFromBounds(
 export function gridCoverage(spec: GridSpec) {
   return { widthM: spec.cols * spec.sizeM, heightM: spec.rows * spec.sizeM };
 }
+
+/* ------------------------------------------------------------------ *
+ * Geocoding, extension planning and export helpers
+ * ------------------------------------------------------------------ */
+
+export interface ExistingCell {
+  id: string;
+  geocode: string;
+  row: number;
+  col: number;
+  centerLat: number;
+  centerLng: number;
+}
+
+/** Which SQ cell of `spec` a coordinate falls in (null when outside). */
+export function geocodeAt(spec: GridSpec, lat: number, lng: number): string | null {
+  const { dLat, dLng } = cellDegrees(spec);
+  const [[south, west]] = gridBounds(spec);
+  const row = Math.floor((lat - south) / dLat);
+  const col = Math.floor((lng - west) / dLng);
+  if (row < 0 || row >= spec.rows || col < 0 || col >= spec.cols) return null;
+  return `SQ${row * spec.cols + col + 1}`;
+}
+
+/**
+ * Plan an extension/resize of an existing campus grid.
+ * Existing cells are matched to the new layout by centre proximity so labels
+ * and notes survive renumbering; anything left over is reported as orphaned.
+ */
+export function planGridExtension(existing: ExistingCell[], spec: GridSpec) {
+  const cells = buildGridCells(spec);
+  const { dLat, dLng } = cellDegrees(spec);
+  const pool = [...existing];
+  const updates: { id: string; from: ExistingCell; to: GridCell }[] = [];
+  const inserts: GridCell[] = [];
+
+  for (const cell of cells) {
+    const hit = pool.findIndex(
+      (e) =>
+        Math.abs(e.centerLat - cell.centerLat) < dLat / 2 &&
+        Math.abs(e.centerLng - cell.centerLng) < dLng / 2,
+    );
+    if (hit >= 0) {
+      const [match] = pool.splice(hit, 1);
+      if (match.geocode !== cell.geocode || match.row !== cell.row || match.col !== cell.col) {
+        updates.push({ id: match.id, from: match, to: cell });
+      }
+    } else {
+      inserts.push(cell);
+    }
+  }
+
+  return { cells, inserts, updates, orphans: pool, unchanged: cells.length - inserts.length - updates.length };
+}
+
+/** CSV of generated cells (geocode, row, col, centre, corner bounds). */
+export function cellsToCsv(cells: GridCell[]): string {
+  const head = "geocode,row,col,centerLat,centerLng,south,west,north,east";
+  const rows = cells.map((c) =>
+    [
+      c.geocode,
+      c.row,
+      c.col,
+      c.centerLat.toFixed(7),
+      c.centerLng.toFixed(7),
+      c.bounds[0][0].toFixed(7),
+      c.bounds[0][1].toFixed(7),
+      c.bounds[1][0].toFixed(7),
+      c.bounds[1][1].toFixed(7),
+    ].join(","),
+  );
+  return [head, ...rows].join("\n");
+}
+
+/** GeoJSON FeatureCollection of cell polygons. */
+export function cellsToGeoJson(cells: GridCell[], campusName = "campus") {
+  return {
+    type: "FeatureCollection",
+    name: `${campusName} grid`,
+    features: cells.map((c) => {
+      const [[s, w], [n, e]] = c.bounds;
+      return {
+        type: "Feature",
+        properties: { geocode: c.geocode, row: c.row, col: c.col, centerLat: c.centerLat, centerLng: c.centerLng },
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]],
+        },
+      };
+    }),
+  };
+}
+
+/** Browser download helper for exports. */
+export function downloadText(filename: string, content: string, mime = "text/plain") {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
