@@ -11,10 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
-import {
-  BUILDINGS, GRIDS, GRID_SIZE_M, CAMPUS_CENTER, findGridByCoord,
-  type Building, type Grid,
-} from "@/lib/campus-data";
+import { GRID_SIZE_M, type Building, type Grid } from "@/lib/campus-data";
+import { usePublishedCampus } from "@/lib/published-campus";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTheme } from "@/lib/theme";
@@ -187,6 +185,19 @@ function Index() {
   const { theme, toggle: toggleTheme } = useTheme();
   const { isAdmin, toggle: toggleAdmin } = useAdmin();
   const isMobile = useIsMobile();
+  const published = usePublishedCampus();
+
+  // Published campus data (grid, buildings and map-editor features) with the
+  // bundled demo campus as fallback until an admin publishes one.
+  const GRIDS = published.grids;
+  const BUILDINGS = published.buildings;
+  const CAMPUS_CENTER = published.center;
+  const findGridByCoord = (lat: number, lng: number): Grid | null =>
+    GRIDS.find(
+      (g) =>
+        lat >= g.bounds[0][0] && lat <= g.bounds[1][0] &&
+        lng >= g.bounds[0][1] && lng <= g.bounds[1][1],
+    ) ?? null;
 
   const [showGrid, setShowGrid] = useState(false);
   const [query, setQuery] = useState("");
@@ -768,11 +779,11 @@ function Index() {
           <Button size="icon" variant={isAdmin ? "default" : "ghost"} className="h-8 w-8" onClick={toggleAdmin} title="Admin mode">
             <Shield className="h-4 w-4" />
           </Button>
+          <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
+            <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
+          </Button>
           {isAdmin && (
             <>
-              <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
-                <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
-              </Button>
               <a href="/admin" className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted">
                 <Pencil className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Admin console</span>
               </a>
@@ -798,13 +809,16 @@ function Index() {
             </div>
           }>
             <CampusMap
-              showGrid={isAdmin && showGrid}
+              showGrid={showGrid}
+              grids={GRIDS}
+              buildings={BUILDINGS}
+              center={CAMPUS_CENTER}
               theme={theme}
               selectedBuilding={selectedBuilding}
               userLocation={userLocation}
               route={routeInfo?.coords ?? null}
               drawMode="none"
-              drawnFeatures={[]}
+              drawnFeatures={published.features}
               pendingDraw={[]}
               onMapClick={onMapClick}
               onGridClick={(g) => { setSelectedGrid(g); setSelectedBuilding(null); }}
