@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -803,6 +803,11 @@ function Index() {
 
         {/* Map */}
         <main className="relative min-h-0 flex-1">
+          <ClientOnly fallback={
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading map…
+            </div>
+          }>
           <Suspense fallback={
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading map…
@@ -825,6 +830,7 @@ function Index() {
               onBuildingClick={(b) => { setSelectedBuilding(b); setSelectedGrid(GRIDS.find(g => g.id === b.gridId) ?? null); }}
             />
           </Suspense>
+          </ClientOnly>
 
           {/* Off-grid / on-grid status chip (top-left of map) */}
           {userLocation && (() => {
