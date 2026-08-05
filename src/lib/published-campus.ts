@@ -1,0 +1,169 @@
+/**
+ * Public (published) campus data.
+ *
+ * Admins publish a campus from the admin console; once published, its grid,
+ * buildings and map-editor features become readable by everyone (including
+ * signed-out visitors) through the public read policies. This module loads
+ * that data for the public map and falls back to the bundled demo campus when
+ * nothing has been published yet.
+ */
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  BUILDINGS as DEMO_BUILDINGS,
+  GRIDS as DEMO_GRIDS,
+  CAMPUS_CENTER,
+  type Building,
+  type Grid,
+} from "@/lib/campus-data";
+import { cellDegrees } from "@/lib/grid-builder";
+import type { DrawnFeature } from "@/components/CampusMap";
+
+export interface PublishedCampus {
+  id: string;
+  name: string;
+  address: string | null;
+  centerLat: number;
+  centerLng: number;
+  gridRows: number;
+  gridCols: number;
+  gridSizeM: number;
+}
+
+export interface PublishedData {
+  campus: PublishedCampus | null;
+  campuses: PublishedCampus[];
+  center: [number, number];
+  grids: Grid[];
+  buildings: Building[];
+  features: DrawnFeature[];
+  loading: boolean;
+  /** Which campus to show; null keeps the first published one. */
+  select: (id: string) => void;
+}
+
+function coordsOf(geojson: unknown): { type: DrawnFeature["type"]; coords: [number, number][] } | null {
+  const g = geojson as { type?: string; geometry?: { type?: string; coordinates?: unknown } };
+  const geom = g?.geometry ?? (g as { type?: string; coordinates?: unknown });
+  const t = (geom as { type?: string })?.type;
+  const c = (geom as { coordinates?: unknown })?.coordinates;
+  if (!t || !c) return null;
+  const pt = (p: unknown) => {
+    const a = p as [number, number];
+    return [a[1], a[0]] as [number, number];
+  };
+  if (t === "Point") return { type: "point", coords: [pt(c)] };
+  if (t === "LineString") return { type: "line", coords: (c as unknown[]).map(pt) };
+  if (t === "Polygon") return { type: "polygon", coords: ((c as unknown[])[0] as unknown[]).map(pt) };
+  return null;
+}
+
+export function usePublishedCampus(): PublishedData {
+  const [campuses, setCampuses] = useState<PublishedCampus[]>([]);
+  const [campus, setCampus] = useState<PublishedCampus | null>(null);
+  const [grids, setGrids] = useState<Grid[] | null>(null);
+  const [buildings, setBuildings] = useState<Building[] | null>(null);
+  const [features, setFeatures] = useState<DrawnFeature[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("campuses")
+        .select('id, name, address, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM"')
+        .eq("published", true)
+        .order("name");
+      if (cancelled) return;
+      const list = (data ?? []) as PublishedCampus[];
+      setCampuses(list);
+      setCampus(list[0] ?? null);
+      if (list.length === 0) setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!campus) return;
+    let cancelled = false;
+    setLoading(true);
+    (async () => {
+      const [g, b, f] = await Promise.all([
+        supabase.from("grids").select("*").eq("campusId", campus.id).order("row").order("col"),
+        supabase.from("buildings").select("*").eq("campusId", campus.id).order("name"),
+        supabase.from("features").select("*").eq("campusId", campus.id),
+      ]);
+      if (cancelled) return;
+
+      const { dLat, dLng } = cellDegrees({ centerLat: campus.centerLat, sizeM: campus.gridSizeM });
+      const cells: Grid[] = (g.data ?? []).map((row) => {
+        const south = row.centerLat - dLat / 2;
+        const west = row.centerLng - dLng / 2;
+        return {
+          id: row.id,
+          geocode: row.geocode,
+          row: row.row,
+          col: row.col,
+          centerLat: row.centerLat,
+          centerLng: row.centerLng,
+          bounds: [
+            [south, west],
+            [south + dLat, west + dLng],
+          ],
+        };
+      });
+
+      const findCell = (lat: number, lng: number) =>
+        cells.find(
+          (c) =>
+            lat >= c.bounds[0][0] && lat <= c.bounds[1][0] && lng >= c.bounds[0][1] && lng <= c.bounds[1][1],
+        ) ?? null;
+
+      setGrids(cells);
+      setBuildings(
+        (b.data ?? []).map((row) => ({
+          id: row.id,
+          name: row.name,
+          category: row.category,
+          lat: row.lat,
+          lng: row.lng,
+          gridId: findCell(row.lat, row.lng)?.id ?? "",
+        })),
+      );
+      setFeatures(
+        (f.data ?? [])
+          .map((row) => {
+            const parsed = coordsOf(row.geojson);
+            if (!parsed) return null;
+            return {
+              id: row.id,
+              type: parsed.type,
+              name: row.name,
+              category: row.category,
+              coords: parsed.coords,
+            } as DrawnFeature;
+          })
+          .filter(Boolean) as DrawnFeature[],
+      );
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [campus]);
+
+  const hasPublished = Boolean(campus && grids);
+
+  return {
+    campus,
+    campuses,
+    center: hasPublished ? [campus!.centerLat, campus!.centerLng] : CAMPUS_CENTER,
+    grids: hasPublished ? grids! : DEMO_GRIDS,
+    buildings: hasPublished ? buildings! : DEMO_BUILDINGS,
+    features: hasPublished ? features : [],
+    loading,
+    select: (id: string) => setCampus(campuses.find((c) => c.id === id) ?? campus),
+  };
+}
