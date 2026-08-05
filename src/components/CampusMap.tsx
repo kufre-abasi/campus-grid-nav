@@ -40,6 +40,10 @@ export interface DrawnFeature {
 
 interface Props {
   showGrid: boolean;
+  /** Published campus data; falls back to the bundled demo campus. */
+  grids?: Grid[];
+  buildings?: Building[];
+  center?: [number, number];
   theme: "light" | "dark";
   selectedBuilding: Building | null;
   userLocation: [number, number] | null;
@@ -114,7 +118,8 @@ function RecenterControl({ anchor }: { anchor: [number, number] | null }) {
 
 export default function CampusMap(props: Props) {
   const {
-    showGrid, theme, selectedBuilding, userLocation, route,
+    showGrid, theme,
+    grids = GRIDS, buildings = BUILDINGS, center = CAMPUS_CENTER, selectedBuilding, userLocation, route,
     drawMode, drawnFeatures, pendingDraw,
     onMapClick, onGridClick, onBuildingClick,
   } = props;
@@ -130,7 +135,7 @@ export default function CampusMap(props: Props) {
   const routeHalo = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.42 0.07 175)";
 
   return (
-    <MapContainer center={CAMPUS_CENTER} zoom={18} className="h-full w-full" zoomControl={false}>
+    <MapContainer center={center} zoom={18} className="h-full w-full" zoomControl={false}>
       <TileLayer
         attribution='&copy; OpenStreetMap &copy; CARTO'
         url={tileUrl}
@@ -138,7 +143,7 @@ export default function CampusMap(props: Props) {
         maxZoom={20}
       />
 
-      {showGrid && GRIDS.map((g) => (
+      {showGrid && grids.map((g) => (
         <Rectangle
           key={g.id}
           bounds={g.bounds}
@@ -154,13 +159,13 @@ export default function CampusMap(props: Props) {
         </Rectangle>
       ))}
 
-      {BUILDINGS.map((b) => (
+      {buildings.map((b) => (
         <Marker key={b.id} position={[b.lat, b.lng]} icon={buildingIcon} eventHandlers={{ click: () => onBuildingClick(b) }}>
           <Popup>
             <div className="text-sm">
               <div className="font-semibold">{b.name}</div>
               <div className="text-xs opacity-70">{b.category}</div>
-              <div className="text-xs opacity-70">Geocode: {GRIDS.find(g => g.id === b.gridId)?.geocode}</div>
+              <div className="text-xs opacity-70">Geocode: {grids.find(g => g.id === b.gridId)?.geocode ?? "off-grid"}</div>
             </div>
           </Popup>
         </Marker>
