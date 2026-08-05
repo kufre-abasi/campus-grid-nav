@@ -57,6 +57,7 @@ export type Database = {
       }
       buildings: {
         Row: {
+          campusGeocode: string | null
           campusId: string
           category: string
           description: string | null
@@ -69,6 +70,7 @@ export type Database = {
           updatedAt: string
         }
         Insert: {
+          campusGeocode?: string | null
           campusId: string
           category?: string
           description?: string | null
@@ -81,6 +83,7 @@ export type Database = {
           updatedAt?: string
         }
         Update: {
+          campusGeocode?: string | null
           campusId?: string
           category?: string
           description?: string | null
@@ -121,6 +124,8 @@ export type Database = {
           id: string
           name: string
           orgId: string
+          published: boolean
+          publishedAt: string | null
         }
         Insert: {
           address?: string | null
@@ -133,6 +138,8 @@ export type Database = {
           id?: string
           name: string
           orgId: string
+          published?: boolean
+          publishedAt?: string | null
         }
         Update: {
           address?: string | null
@@ -145,6 +152,8 @@ export type Database = {
           id?: string
           name?: string
           orgId?: string
+          published?: boolean
+          publishedAt?: string | null
         }
         Relationships: [
           {
@@ -161,6 +170,7 @@ export type Database = {
           campusId: string
           category: string
           createdBy: string | null
+          geocode: string | null
           geojson: Json
           id: string
           name: string
@@ -172,6 +182,7 @@ export type Database = {
           campusId: string
           category?: string
           createdBy?: string | null
+          geocode?: string | null
           geojson: Json
           id?: string
           name: string
@@ -183,6 +194,7 @@ export type Database = {
           campusId?: string
           category?: string
           createdBy?: string | null
+          geocode?: string | null
           geojson?: Json
           id?: string
           name?: string
