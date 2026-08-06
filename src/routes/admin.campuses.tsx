@@ -253,18 +253,26 @@ function CampusesPage() {
     setSpec(DEFAULT_SPEC);
   }
 
-  /** Publish / unpublish: published campuses are readable by every visitor. */
+  /** Publish / unpublish: published campuses are readable by every visitor. Versioned + audited. */
   async function togglePublish(c: Campus) {
     setErr(null); setMsg(null);
     const next = !c.published;
-    const { error } = await supabase
-      .from("campuses")
-      .update({ published: next, publishedAt: next ? new Date().toISOString() : null })
-      .eq("id", c.id);
-    if (error) { setErr(error.message); return; }
-    setMsg(next ? `“${c.name}” is now live for users — grid, buildings and features included.` : `“${c.name}” unpublished.`);
-    await load();
+    try {
+      const row = await api<{ version: number }>(`/campus/${c.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ published: next, publishedAt: next ? new Date().toISOString() : null }),
+      });
+      setMsg(
+        next
+          ? `“${c.name}” is now live for users (v${row.version}) — grid, buildings and features included.`
+          : `“${c.name}” unpublished (v${row.version}).`,
+      );
+      await load();
+    } catch (e: any) {
+      setErr(e.message);
+    }
   }
+
 
   /** Stamp buildings and features with the grid cell they sit inside. */
   async function autoGeocode(c: Campus) {
