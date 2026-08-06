@@ -37,7 +37,10 @@ interface Campus {
   gridSizeM?: number;
   published?: boolean;
   publishedAt?: string | null;
+  version?: number;
+  updatedAt?: string | null;
 }
+
 
 const DEFAULT_SPEC: GridSpec = {
   centerLat: 5.040782,
