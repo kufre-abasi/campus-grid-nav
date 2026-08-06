@@ -174,7 +174,7 @@ export function usePublishedCampus(): PublishedData {
     return () => {
       cancelled = true;
     };
-  }, [campus]);
+  }, [campus, tick]);
 
   const hasPublished = Boolean(campus && grids);
 
