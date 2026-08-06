@@ -126,6 +126,8 @@ export type Database = {
           orgId: string
           published: boolean
           publishedAt: string | null
+          updatedAt: string
+          version: number
         }
         Insert: {
           address?: string | null
@@ -140,6 +142,8 @@ export type Database = {
           orgId: string
           published?: boolean
           publishedAt?: string | null
+          updatedAt?: string
+          version?: number
         }
         Update: {
           address?: string | null
@@ -154,6 +158,8 @@ export type Database = {
           orgId?: string
           published?: boolean
           publishedAt?: string | null
+          updatedAt?: string
+          version?: number
         }
         Relationships: [
           {
