@@ -63,6 +63,8 @@ function EditorPage() {
   const [campusId, setCampusId] = useState<string>("");
   const [features, setFeatures] = useState<FeatureRow[]>([]);
   const [buildings, setBuildings] = useState<BuildingRow[]>([]);
+  const [gridCells, setGridCells] = useState<GridRow[]>([]);
+  const [showGrid, setShowGrid] = useState(true);
   const [drawMode, setDrawMode] = useState<DrawMode>("none");
   const [pending, setPending] = useState<[number, number][]>([]);
   const [name, setName] = useState("");
@@ -73,19 +75,43 @@ function EditorPage() {
   const [err, setErr] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<UndoAction[]>([]);
 
+  const campus = campuses.find((c) => c.id === campusId) ?? null;
 
   useEffect(() => {
     api<Campus[]>("/campus").then((c) => { setCampuses(c); if (c[0]) setCampusId(c[0].id); }).catch((e) => setErr(e.message));
   }, [auth.orgId]);
 
   const reload = () => {
-    if (!campusId) return;
+    if (!campusId) { setFeatures([]); setBuildings([]); setGridCells([]); return; }
     Promise.all([
       api<FeatureRow[]>(`/features?campusId=${campusId}`),
       api<BuildingRow[]>(`/buildings?campusId=${campusId}`),
-    ]).then(([f, b]) => { setFeatures(f); setBuildings(b); }).catch((e) => setErr(e.message));
+      api<GridRow[]>(`/grids?campusId=${campusId}`),
+    ])
+      .then(([f, b, g]) => { setFeatures(f); setBuildings(b); setGridCells(g); })
+      .catch((e) => setErr(e.message));
   };
   useEffect(reload, [campusId]);
+
+  /** Grid rectangles for the selected campus (cell size drives the bounds). */
+  const gridsForMap: MapGrid[] = useMemo(() => {
+    if (!campus) return [];
+    const { dLat, dLng } = cellDegrees({ centerLat: campus.centerLat, sizeM: campus.gridSizeM ?? 50 });
+    return gridCells.map((c) => {
+      const south = c.centerLat - dLat / 2;
+      const west = c.centerLng - dLng / 2;
+      return {
+        id: c.id,
+        geocode: c.geocode,
+        row: c.row,
+        col: c.col,
+        centerLat: c.centerLat,
+        centerLng: c.centerLng,
+        bounds: [[south, west], [south + dLat, west + dLng]] as [[number, number], [number, number]],
+      };
+    });
+  }, [campus, gridCells]);
+
 
   function onMapClick(lat: number, lng: number) {
     setErr(null);
