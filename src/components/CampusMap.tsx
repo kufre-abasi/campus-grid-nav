@@ -188,19 +188,42 @@ export default function CampusMap(props: Props) {
       )}
 
       {drawnFeatures.map((f) => {
+        if (!f.coords || f.coords.length === 0) return null;
+        const featureColor = f.category?.toLowerCase().includes("path") || f.category?.toLowerCase().includes("road")
+          ? (theme === "dark" ? "oklch(0.85 0.16 90)" : "oklch(0.55 0.14 70)")
+          : "oklch(0.7 0.18 320)";
+        const popup = (
+          <Popup>
+            <div className="text-sm">
+              <div className="font-semibold">{f.name}</div>
+              <div className="text-xs opacity-70">{f.category} · {f.type}</div>
+            </div>
+          </Popup>
+        );
         if (f.type === "point") {
           return (
             <CircleMarker key={f.id} center={f.coords[0]} radius={6}
-              pathOptions={{ color: "oklch(0.7 0.18 320)", fillColor: "oklch(0.7 0.18 320)", fillOpacity: 1 }}>
-              <Popup>{f.name}<br /><span className="text-xs">{f.category}</span></Popup>
+              pathOptions={{ color: featureColor, fillColor: featureColor, fillOpacity: 1 }}>
+              {popup}
             </CircleMarker>
           );
         }
         if (f.type === "line") {
-          return <Polyline key={f.id} positions={f.coords} pathOptions={{ color: "oklch(0.7 0.18 320)", weight: 3 }} />;
+          return (
+            <Polyline key={f.id} positions={f.coords}
+              pathOptions={{ color: featureColor, weight: 4, opacity: 0.9, lineCap: "round", lineJoin: "round" }}>
+              {popup}
+            </Polyline>
+          );
         }
-        return <Rectangle key={f.id} bounds={[f.coords[0], f.coords[f.coords.length - 1]]} pathOptions={{ color: "oklch(0.7 0.18 320)", fillOpacity: 0.25 }} />;
+        return (
+          <Polygon key={f.id} positions={f.coords}
+            pathOptions={{ color: featureColor, weight: 2, fillColor: featureColor, fillOpacity: 0.2 }}>
+            {popup}
+          </Polygon>
+        );
       })}
+
 
       {pendingDraw.length > 0 && (
         <>
