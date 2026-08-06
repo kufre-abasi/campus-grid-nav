@@ -150,8 +150,11 @@ function CampusesPage() {
           gridSizeM: spec.sizeM,
         }),
       });
-      await insertCells(campus.id, auth.orgId, cells);
-      setMsg(`Created “${name.trim()}” with ${cells.length} grid cells. Publish it to make it visible to users.`);
+      const res = await insertCells(campus.id, auth.orgId, cells);
+      setMsg(
+        `Created “${name.trim()}” with ${res.inserted} grid cells${res.skipped ? ` (${res.skipped} duplicate codes skipped)` : ""}. Publish it to make it visible to users.`,
+      );
+
       setName(""); setAddress("");
       setConfirming(false);
       await load();
