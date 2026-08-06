@@ -507,7 +507,12 @@ function CampusesPage() {
                   <span className={`rounded-full px-2 py-0.5 text-[11px] ${c.published ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}>
                     {c.published ? "Published" : "Draft"}
                   </span>
+                  <div className="mt-1 text-[10px] text-muted-foreground">
+                    v{c.version ?? 1}
+                    {c.publishedAt ? ` · live ${new Date(c.publishedAt).toLocaleDateString()}` : ""}
+                  </div>
                 </td>
+
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap justify-end gap-2 text-xs">
                     <button onClick={() => startEdit(c)} className="text-primary hover:underline">Extend grid</button>
