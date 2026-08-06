@@ -65,6 +65,22 @@ export function usePublishedCampus(): PublishedData {
   const [buildings, setBuildings] = useState<Building[] | null>(null);
   const [features, setFeatures] = useState<DrawnFeature[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Bumped whenever admin data changes, so the public map stays in sync. */
+  const [tick, setTick] = useState(0);
+
+  // Live sync: any publish/edit in the admin console refreshes the public map.
+  useEffect(() => {
+    const channel = supabase
+      .channel("published-campus-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "campuses" }, () => setTick((t) => t + 1))
+      .on("postgres_changes", { event: "*", schema: "public", table: "grids" }, () => setTick((t) => t + 1))
+      .on("postgres_changes", { event: "*", schema: "public", table: "buildings" }, () => setTick((t) => t + 1))
+      .on("postgres_changes", { event: "*", schema: "public", table: "features" }, () => setTick((t) => t + 1))
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,13 +93,19 @@ export function usePublishedCampus(): PublishedData {
       if (cancelled) return;
       const list = (data ?? []) as PublishedCampus[];
       setCampuses(list);
-      setCampus(list[0] ?? null);
-      if (list.length === 0) setLoading(false);
+      setCampus((prev) => list.find((c) => c.id === prev?.id) ?? list[0] ?? null);
+      if (list.length === 0) {
+        setGrids(null);
+        setBuildings(null);
+        setFeatures([]);
+        setLoading(false);
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tick]);
+
 
   useEffect(() => {
     if (!campus) return;
