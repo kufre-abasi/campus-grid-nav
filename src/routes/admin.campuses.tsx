@@ -37,7 +37,10 @@ interface Campus {
   gridSizeM?: number;
   published?: boolean;
   publishedAt?: string | null;
+  version?: number;
+  updatedAt?: string | null;
 }
+
 
 const DEFAULT_SPEC: GridSpec = {
   centerLat: 5.040782,
@@ -99,8 +102,22 @@ function CampusesPage() {
     setConfirming(true);
   }
 
+  /**
+   * Insert cells, skipping any SQ code that already exists for the campus.
+   * The database also enforces uniqueness on (campusId, geocode), so this is a
+   * friendly pre-check that reports conflicts instead of failing the batch.
+   */
   async function insertCells(campusId: string, orgId: string | null, rows: ReturnType<typeof buildGridCells>) {
-    const payload = rows.map((c) => ({
+    const { data: taken, error: takenErr } = await supabase
+      .from("grids")
+      .select("geocode")
+      .eq("campusId", campusId);
+    if (takenErr) throw new Error(takenErr.message);
+    const existingCodes = new Set((taken ?? []).map((r) => r.geocode));
+    const fresh = rows.filter((c) => !existingCodes.has(c.geocode));
+    const skipped = rows.length - fresh.length;
+
+    const payload = fresh.map((c) => ({
       orgId,
       campusId,
       geocode: c.geocode,
@@ -113,7 +130,9 @@ function CampusesPage() {
       const { error } = await supabase.from("grids").insert(payload.slice(i, i + 500) as never);
       if (error) throw new Error(error.message);
     }
+    return { inserted: payload.length, skipped };
   }
+
 
   /** Create a brand new campus and seed its grid. */
   async function createCampus() {
@@ -131,8 +150,11 @@ function CampusesPage() {
           gridSizeM: spec.sizeM,
         }),
       });
-      await insertCells(campus.id, auth.orgId, cells);
-      setMsg(`Created “${name.trim()}” with ${cells.length} grid cells. Publish it to make it visible to users.`);
+      const res = await insertCells(campus.id, auth.orgId, cells);
+      setMsg(
+        `Created “${name.trim()}” with ${res.inserted} grid cells${res.skipped ? ` (${res.skipped} duplicate codes skipped)` : ""}. Publish it to make it visible to users.`,
+      );
+
       setName(""); setAddress("");
       setConfirming(false);
       await load();
@@ -148,10 +170,10 @@ function CampusesPage() {
     if (!editing || !plan) return;
     setBusy(true); setErr(null); setMsg(null);
     try {
-      await api(`/campus`, { method: "GET" }); // ensure session is live
-      const { error: cErr } = await supabase
-        .from("campuses")
-        .update({
+      // Versioned + audited campus update.
+      await api(`/campus/${editing.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
           name: name.trim(),
           address: address.trim() || null,
           centerLat: spec.centerLat,
@@ -159,9 +181,9 @@ function CampusesPage() {
           gridRows: spec.rows,
           gridCols: spec.cols,
           gridSizeM: spec.sizeM,
-        })
-        .eq("id", editing.id);
-      if (cErr) throw new Error(cErr.message);
+        }),
+      });
+
 
       // Renumbered cells first go to a temporary geocode to dodge the unique index.
       for (const u of plan.updates) {
@@ -189,11 +211,12 @@ function CampusesPage() {
         const { error } = await supabase.from("grids").delete().in("id", plan.orphans.map((o) => o.id));
         if (error) throw new Error(error.message);
       }
-      await insertCells(editing.id, auth.orgId, plan.inserts);
+      const res = await insertCells(editing.id, auth.orgId, plan.inserts);
 
       setMsg(
-        `Grid updated: ${plan.inserts.length} added, ${plan.updates.length} renumbered, ${plan.orphans.length} removed.`,
+        `Grid updated: ${res.inserted} added${res.skipped ? ` (${res.skipped} duplicates skipped)` : ""}, ${plan.updates.length} renumbered, ${plan.orphans.length} removed.`,
       );
+
       setConfirming(false);
       await loadExisting(editing.id);
       await load();
@@ -231,18 +254,26 @@ function CampusesPage() {
     setSpec(DEFAULT_SPEC);
   }
 
-  /** Publish / unpublish: published campuses are readable by every visitor. */
+  /** Publish / unpublish: published campuses are readable by every visitor. Versioned + audited. */
   async function togglePublish(c: Campus) {
     setErr(null); setMsg(null);
     const next = !c.published;
-    const { error } = await supabase
-      .from("campuses")
-      .update({ published: next, publishedAt: next ? new Date().toISOString() : null })
-      .eq("id", c.id);
-    if (error) { setErr(error.message); return; }
-    setMsg(next ? `“${c.name}” is now live for users — grid, buildings and features included.` : `“${c.name}” unpublished.`);
-    await load();
+    try {
+      const row = await api<{ version: number }>(`/campus/${c.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ published: next, publishedAt: next ? new Date().toISOString() : null }),
+      });
+      setMsg(
+        next
+          ? `“${c.name}” is now live for users (v${row.version}) — grid, buildings and features included.`
+          : `“${c.name}” unpublished (v${row.version}).`,
+      );
+      await load();
+    } catch (e: any) {
+      setErr(e.message);
+    }
   }
+
 
   /** Stamp buildings and features with the grid cell they sit inside. */
   async function autoGeocode(c: Campus) {
@@ -476,7 +507,12 @@ function CampusesPage() {
                   <span className={`rounded-full px-2 py-0.5 text-[11px] ${c.published ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}>
                     {c.published ? "Published" : "Draft"}
                   </span>
+                  <div className="mt-1 text-[10px] text-muted-foreground">
+                    v{c.version ?? 1}
+                    {c.publishedAt ? ` · live ${new Date(c.publishedAt).toLocaleDateString()}` : ""}
+                  </div>
                 </td>
+
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap justify-end gap-2 text-xs">
                     <button onClick={() => startEdit(c)} className="text-primary hover:underline">Extend grid</button>

@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, auth } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
+import { cellDegrees } from "@/lib/grid-builder";
+import type { Grid as MapGrid } from "@/lib/campus-data";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
 import { Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
+
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
@@ -24,12 +27,19 @@ type UndoAction =
   | { kind: "building"; id: string };
 
 
-interface Campus { id: string; name: string; centerLat: number; centerLng: number }
+interface Campus {
+  id: string; name: string; centerLat: number; centerLng: number;
+  gridRows?: number; gridCols?: number; gridSizeM?: number;
+}
+interface GridRow {
+  id: string; geocode: string; row: number; col: number; centerLat: number; centerLng: number;
+}
 interface FeatureRow {
   id: string; name: string; type: "POINT" | "LINE" | "POLYGON"; category: string;
   geojson: { type: string; coordinates: any };
 }
 interface BuildingRow { id: string; name: string; category: string; lat: number; lng: number }
+
 
 const DRAW_TO_TYPE: Record<Exclude<DrawMode, "none">, FeatureRow["type"]> = {
   point: "POINT", line: "LINE", polygon: "POLYGON",
@@ -56,6 +66,8 @@ function EditorPage() {
   const [campusId, setCampusId] = useState<string>("");
   const [features, setFeatures] = useState<FeatureRow[]>([]);
   const [buildings, setBuildings] = useState<BuildingRow[]>([]);
+  const [gridCells, setGridCells] = useState<GridRow[]>([]);
+  const [showGrid, setShowGrid] = useState(true);
   const [drawMode, setDrawMode] = useState<DrawMode>("none");
   const [pending, setPending] = useState<[number, number][]>([]);
   const [name, setName] = useState("");
@@ -66,19 +78,43 @@ function EditorPage() {
   const [err, setErr] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<UndoAction[]>([]);
 
+  const campus = campuses.find((c) => c.id === campusId) ?? null;
 
   useEffect(() => {
     api<Campus[]>("/campus").then((c) => { setCampuses(c); if (c[0]) setCampusId(c[0].id); }).catch((e) => setErr(e.message));
   }, [auth.orgId]);
 
   const reload = () => {
-    if (!campusId) return;
+    if (!campusId) { setFeatures([]); setBuildings([]); setGridCells([]); return; }
     Promise.all([
       api<FeatureRow[]>(`/features?campusId=${campusId}`),
       api<BuildingRow[]>(`/buildings?campusId=${campusId}`),
-    ]).then(([f, b]) => { setFeatures(f); setBuildings(b); }).catch((e) => setErr(e.message));
+      api<GridRow[]>(`/grids?campusId=${campusId}`),
+    ])
+      .then(([f, b, g]) => { setFeatures(f); setBuildings(b); setGridCells(g); })
+      .catch((e) => setErr(e.message));
   };
   useEffect(reload, [campusId]);
+
+  /** Grid rectangles for the selected campus (cell size drives the bounds). */
+  const gridsForMap: MapGrid[] = useMemo(() => {
+    if (!campus) return [];
+    const { dLat, dLng } = cellDegrees({ centerLat: campus.centerLat, sizeM: campus.gridSizeM ?? 50 });
+    return gridCells.map((c) => {
+      const south = c.centerLat - dLat / 2;
+      const west = c.centerLng - dLng / 2;
+      return {
+        id: c.id,
+        geocode: c.geocode,
+        row: c.row,
+        col: c.col,
+        centerLat: c.centerLat,
+        centerLng: c.centerLng,
+        bounds: [[south, west], [south + dLat, west + dLng]] as [[number, number], [number, number]],
+      };
+    });
+  }, [campus, gridCells]);
+
 
   function onMapClick(lat: number, lng: number) {
     setErr(null);
@@ -188,14 +224,21 @@ function EditorPage() {
           <h2 className="text-xl font-semibold">Map editor</h2>
           <p className="text-sm text-muted-foreground">Draw points, lines and polygons, or drop new buildings — all saved to your campus.</p>
         </div>
-        <label className="text-sm">
-          <span className="mr-2 text-muted-foreground">Campus</span>
-          <select value={campusId} onChange={(e) => setCampusId(e.target.value)}
-            className="rounded-md border border-border bg-background px-2 py-1.5">
-            {campuses.length === 0 && <option value="">No campuses yet</option>}
-            {campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
+            Grid ({gridsForMap.length} cells)
+          </label>
+          <label className="text-sm">
+            <span className="mr-2 text-muted-foreground">Campus</span>
+            <select value={campusId} onChange={(e) => setCampusId(e.target.value)}
+              className="rounded-md border border-border bg-background px-2 py-1.5">
+              {campuses.length === 0 && <option value="">No campuses yet</option>}
+              {campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        </div>
+
       </div>
 
       {err && <p className="text-sm text-destructive">{err}</p>}
@@ -314,21 +357,26 @@ function EditorPage() {
             </div>
           }>
             <CampusMap
-              showGrid
+              key={campusId || "none"}
+              showGrid={showGrid}
+              grids={gridsForMap}
+              buildings={[
+                ...buildings.map((b) => ({ id: b.id, name: b.name, category: b.category, lat: b.lat, lng: b.lng, gridId: "" })),
+                ...previewBuildings,
+              ]}
+              center={campus ? [campus.centerLat, campus.centerLng] : undefined}
               theme={theme}
               selectedBuilding={null}
               userLocation={null}
               route={null}
               drawMode={mode === "feature" ? drawMode : "none"}
-              drawnFeatures={[
-                ...drawnForMap,
-                ...(previewBuildings.length ? [] : []),
-              ]}
+              drawnFeatures={drawnForMap}
               pendingDraw={pending}
               onMapClick={onMapClick}
               onGridClick={() => { /* noop */ }}
               onBuildingClick={() => { /* noop */ }}
             />
+
           </Suspense>
           {buildingLoc && (
             <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-primary/40 bg-primary/15 px-2 py-1 text-xs text-primary backdrop-blur">
