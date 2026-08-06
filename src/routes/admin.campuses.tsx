@@ -102,8 +102,22 @@ function CampusesPage() {
     setConfirming(true);
   }
 
+  /**
+   * Insert cells, skipping any SQ code that already exists for the campus.
+   * The database also enforces uniqueness on (campusId, geocode), so this is a
+   * friendly pre-check that reports conflicts instead of failing the batch.
+   */
   async function insertCells(campusId: string, orgId: string | null, rows: ReturnType<typeof buildGridCells>) {
-    const payload = rows.map((c) => ({
+    const { data: taken, error: takenErr } = await supabase
+      .from("grids")
+      .select("geocode")
+      .eq("campusId", campusId);
+    if (takenErr) throw new Error(takenErr.message);
+    const existingCodes = new Set((taken ?? []).map((r) => r.geocode));
+    const fresh = rows.filter((c) => !existingCodes.has(c.geocode));
+    const skipped = rows.length - fresh.length;
+
+    const payload = fresh.map((c) => ({
       orgId,
       campusId,
       geocode: c.geocode,
@@ -116,7 +130,9 @@ function CampusesPage() {
       const { error } = await supabase.from("grids").insert(payload.slice(i, i + 500) as never);
       if (error) throw new Error(error.message);
     }
+    return { inserted: payload.length, skipped };
   }
+
 
   /** Create a brand new campus and seed its grid. */
   async function createCampus() {
