@@ -170,10 +170,10 @@ function CampusesPage() {
     if (!editing || !plan) return;
     setBusy(true); setErr(null); setMsg(null);
     try {
-      await api(`/campus`, { method: "GET" }); // ensure session is live
-      const { error: cErr } = await supabase
-        .from("campuses")
-        .update({
+      // Versioned + audited campus update.
+      await api(`/campus/${editing.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
           name: name.trim(),
           address: address.trim() || null,
           centerLat: spec.centerLat,
@@ -181,9 +181,9 @@ function CampusesPage() {
           gridRows: spec.rows,
           gridCols: spec.cols,
           gridSizeM: spec.sizeM,
-        })
-        .eq("id", editing.id);
-      if (cErr) throw new Error(cErr.message);
+        }),
+      });
+
 
       // Renumbered cells first go to a temporary geocode to dodge the unique index.
       for (const u of plan.updates) {
