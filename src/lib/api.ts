@@ -244,6 +244,55 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
     await logAudit(orgId, "campus.create", "campus", row.id, body);
     return row as T;
   }
+  if (seg[0] === "campus" && seg[1]) {
+    const orgId = await resolveOrgId();
+    const campusId = seg[1];
+
+    // Version history for a campus (create / update / publish entries).
+    if (seg[2] === "history") {
+      const rows =
+        unwrap(
+          await supabase
+            .from("audit_logs")
+            .select("*")
+            .eq("orgId", orgId)
+            .eq("entity", "campus")
+            .eq("entityId", campusId)
+            .order("ts", { ascending: false }),
+        ) ?? [];
+      const ids = Array.from(new Set(rows.map((r) => r.userId).filter(Boolean))) as string[];
+      const { data: people } = ids.length
+        ? await supabase.from("profiles").select("id, email, displayName").in("id", ids)
+        : { data: [] };
+      const map = new Map((people ?? []).map((p) => [p.id, p]));
+      return rows.map((r) => ({ ...r, actor: r.userId ? (map.get(r.userId) ?? null) : null })) as T;
+    }
+
+    if (method === "PATCH") {
+      const { data: before } = await supabase.from("campuses").select("*").eq("id", campusId).single();
+      const row = unwrap(
+        await supabase
+          .from("campuses")
+          .update({
+            ...body,
+            version: ((before as { version?: number } | null)?.version ?? 1) + 1,
+            updatedAt: new Date().toISOString(),
+          } as never)
+          .eq("id", campusId)
+          .select("*")
+          .single(),
+      ) as { id: string; version: number; published: boolean };
+      const action =
+        "published" in body
+          ? body.published
+            ? "campus.publish"
+            : "campus.unpublish"
+          : "campus.update";
+      await logAudit(orgId, action, "campus", campusId, { before, after: row, version: row.version });
+      return row as T;
+    }
+  }
+
 
   // ---------- grids ----------
   if (seg[0] === "grids") {
