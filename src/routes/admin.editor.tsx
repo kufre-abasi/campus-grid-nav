@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, auth } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
+import { cellDegrees } from "@/lib/grid-builder";
+import type { Grid as MapGrid } from "@/lib/campus-data";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
 import { Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
+
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
