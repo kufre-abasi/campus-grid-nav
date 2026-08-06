@@ -211,11 +211,12 @@ function CampusesPage() {
         const { error } = await supabase.from("grids").delete().in("id", plan.orphans.map((o) => o.id));
         if (error) throw new Error(error.message);
       }
-      await insertCells(editing.id, auth.orgId, plan.inserts);
+      const res = await insertCells(editing.id, auth.orgId, plan.inserts);
 
       setMsg(
-        `Grid updated: ${plan.inserts.length} added, ${plan.updates.length} renumbered, ${plan.orphans.length} removed.`,
+        `Grid updated: ${res.inserted} added${res.skipped ? ` (${res.skipped} duplicates skipped)` : ""}, ${plan.updates.length} renumbered, ${plan.orphans.length} removed.`,
       );
+
       setConfirming(false);
       await loadExisting(editing.id);
       await load();
