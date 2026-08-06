@@ -24,12 +24,19 @@ type UndoAction =
   | { kind: "building"; id: string };
 
 
-interface Campus { id: string; name: string; centerLat: number; centerLng: number }
+interface Campus {
+  id: string; name: string; centerLat: number; centerLng: number;
+  gridRows?: number; gridCols?: number; gridSizeM?: number;
+}
+interface GridRow {
+  id: string; geocode: string; row: number; col: number; centerLat: number; centerLng: number;
+}
 interface FeatureRow {
   id: string; name: string; type: "POINT" | "LINE" | "POLYGON"; category: string;
   geojson: { type: string; coordinates: any };
 }
 interface BuildingRow { id: string; name: string; category: string; lat: number; lng: number }
+
 
 const DRAW_TO_TYPE: Record<Exclude<DrawMode, "none">, FeatureRow["type"]> = {
   point: "POINT", line: "LINE", polygon: "POLYGON",
