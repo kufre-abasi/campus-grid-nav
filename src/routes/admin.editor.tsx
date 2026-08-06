@@ -224,14 +224,21 @@ function EditorPage() {
           <h2 className="text-xl font-semibold">Map editor</h2>
           <p className="text-sm text-muted-foreground">Draw points, lines and polygons, or drop new buildings — all saved to your campus.</p>
         </div>
-        <label className="text-sm">
-          <span className="mr-2 text-muted-foreground">Campus</span>
-          <select value={campusId} onChange={(e) => setCampusId(e.target.value)}
-            className="rounded-md border border-border bg-background px-2 py-1.5">
-            {campuses.length === 0 && <option value="">No campuses yet</option>}
-            {campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
+            Grid ({gridsForMap.length} cells)
+          </label>
+          <label className="text-sm">
+            <span className="mr-2 text-muted-foreground">Campus</span>
+            <select value={campusId} onChange={(e) => setCampusId(e.target.value)}
+              className="rounded-md border border-border bg-background px-2 py-1.5">
+              {campuses.length === 0 && <option value="">No campuses yet</option>}
+              {campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        </div>
+
       </div>
 
       {err && <p className="text-sm text-destructive">{err}</p>}
