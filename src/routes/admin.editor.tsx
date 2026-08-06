@@ -350,21 +350,26 @@ function EditorPage() {
             </div>
           }>
             <CampusMap
-              showGrid
+              key={campusId || "none"}
+              showGrid={showGrid}
+              grids={gridsForMap}
+              buildings={[
+                ...buildings.map((b) => ({ id: b.id, name: b.name, category: b.category, lat: b.lat, lng: b.lng, gridId: "" })),
+                ...previewBuildings,
+              ]}
+              center={campus ? [campus.centerLat, campus.centerLng] : undefined}
               theme={theme}
               selectedBuilding={null}
               userLocation={null}
               route={null}
               drawMode={mode === "feature" ? drawMode : "none"}
-              drawnFeatures={[
-                ...drawnForMap,
-                ...(previewBuildings.length ? [] : []),
-              ]}
+              drawnFeatures={drawnForMap}
               pendingDraw={pending}
               onMapClick={onMapClick}
               onGridClick={() => { /* noop */ }}
               onBuildingClick={() => { /* noop */ }}
             />
+
           </Suspense>
           {buildingLoc && (
             <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-primary/40 bg-primary/15 px-2 py-1 text-xs text-primary backdrop-blur">
