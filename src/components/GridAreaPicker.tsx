@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Rectangle, Marker, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { buildGridCells, gridBounds, specFromBounds, type GridSpec } from "@/lib/grid-builder";
+import { getBasemap, type BasemapId } from "@/lib/basemaps";
+import BasemapPicker from "@/components/BasemapPicker";
 
 const handleIcon = (label: string) =>
   L.divIcon({
