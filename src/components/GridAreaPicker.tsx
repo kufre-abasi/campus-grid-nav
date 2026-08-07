@@ -56,21 +56,29 @@ export default function GridAreaPicker({ spec, theme = "light", onChange }: Prop
     [spec],
   );
 
+  const [basemap, setBasemap] = useState<BasemapId>("default");
+  const base = getBasemap(basemap);
   const tiles =
-    theme === "dark"
+    base.url ??
+    (theme === "dark"
       ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png");
+  const isImagery = base.id === "satellite" || base.id === "hybrid";
+  const gridColor = isImagery ? "#facc15" : "#0ea5a2";
 
   const [[south, west], [north, east]] = bounds;
 
   return (
+    <div className="relative h-full w-full">
+    <BasemapPicker value={basemap} onChange={setBasemap} floating />
     <MapContainer
       center={[spec.centerLat, spec.centerLng]}
       zoom={16}
       className="h-full w-full"
       scrollWheelZoom
     >
-      <TileLayer url={tiles} attribution="&copy; OpenStreetMap, &copy; CARTO" />
+      <TileLayer key={base.id} url={tiles} attribution={base.attribution} subdomains={base.subdomains ?? "abcd"} maxZoom={base.maxZoom ?? 20} />
+      {base.overlayUrl && <TileLayer url={base.overlayUrl} subdomains="abcd" maxZoom={base.maxZoom ?? 20} />}
       <Recenter spec={spec} />
       <ClickToPlace spec={spec} onChange={onChange} />
 
