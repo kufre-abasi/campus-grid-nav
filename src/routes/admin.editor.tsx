@@ -368,6 +368,7 @@ function EditorPage() {
             <CampusMap
               key={campusId || "none"}
               showGrid={showGrid}
+              basemap={basemap}
               grids={gridsForMap}
               buildings={[
                 ...buildings.map((b) => ({ id: b.id, name: b.name, category: b.category, lat: b.lat, lng: b.lng, gridId: "" })),
