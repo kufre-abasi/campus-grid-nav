@@ -230,6 +230,13 @@ function EditorPage() {
             Grid ({gridsForMap.length} cells)
           </label>
           <label className="text-sm">
+            <span className="mr-2 text-muted-foreground">Layer</span>
+            <select value={basemap} onChange={(e) => setBasemap(e.target.value as BasemapId)}
+              className="rounded-md border border-border bg-background px-2 py-1.5">
+              {BASEMAPS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+            </select>
+          </label>
+          <label className="text-sm">
             <span className="mr-2 text-muted-foreground">Campus</span>
             <select value={campusId} onChange={(e) => setCampusId(e.target.value)}
               className="rounded-md border border-border bg-background px-2 py-1.5">
