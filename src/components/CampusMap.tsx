@@ -40,6 +40,8 @@ export interface DrawnFeature {
 
 interface Props {
   showGrid: boolean;
+  /** Basemap style; defaults to the theme-driven CARTO tiles. */
+  basemap?: BasemapId;
   /** Published campus data; falls back to the bundled demo campus. */
   grids?: Grid[];
   buildings?: Building[];
