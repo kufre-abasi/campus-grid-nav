@@ -200,6 +200,7 @@ function Index() {
     ) ?? null;
 
   const [showGrid, setShowGrid] = useState(false);
+  const [basemap, setBasemap] = useState<BasemapId>("default");
   const [query, setQuery] = useState("");
   const [selectedBuilding, setSelectedBuilding] = useState<Building | null>(null);
   const [selectedGrid, setSelectedGrid] = useState<Grid | null>(null);
