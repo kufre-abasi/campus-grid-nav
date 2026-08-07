@@ -23,6 +23,9 @@ import {
   ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpLeft, CornerUpRight, Flag, ListChecks,
 } from "lucide-react";
 
+import BasemapPicker from "@/components/BasemapPicker";
+import { type BasemapId } from "@/lib/basemaps";
+
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
 export const Route = createFileRoute("/")({
