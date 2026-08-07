@@ -68,6 +68,7 @@ function EditorPage() {
   const [buildings, setBuildings] = useState<BuildingRow[]>([]);
   const [gridCells, setGridCells] = useState<GridRow[]>([]);
   const [showGrid, setShowGrid] = useState(true);
+  const [basemap, setBasemap] = useState<BasemapId>("default");
   const [drawMode, setDrawMode] = useState<DrawMode>("none");
   const [pending, setPending] = useState<[number, number][]>([]);
   const [name, setName] = useState("");
