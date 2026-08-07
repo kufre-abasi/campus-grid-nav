@@ -127,5 +127,6 @@ export default function GridAreaPicker({ spec, theme = "light", onChange }: Prop
         }}
       />
     </MapContainer>
+    </div>
   );
 }
