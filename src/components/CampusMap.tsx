@@ -121,7 +121,7 @@ function RecenterControl({ anchor }: { anchor: [number, number] | null }) {
 
 export default function CampusMap(props: Props) {
   const {
-    showGrid, theme,
+    showGrid, theme, basemap = "default",
     grids = GRIDS, buildings = BUILDINGS, center = CAMPUS_CENTER, selectedBuilding, userLocation, route,
     drawMode, drawnFeatures, pendingDraw,
     onMapClick, onGridClick, onBuildingClick,
@@ -129,22 +129,33 @@ export default function CampusMap(props: Props) {
 
   const flyTarget = selectedBuilding ? ([selectedBuilding.lat, selectedBuilding.lng] as [number, number]) : null;
 
-  const tileUrl = theme === "dark"
-    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-    : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  const base = getBasemap(basemap);
+  const isImagery = base.id === "satellite" || base.id === "hybrid";
 
-  const gridColor = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.32 0.06 175)";
+  const tileUrl = base.url ?? (theme === "dark"
+    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+    : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png");
+
+  const gridColor = isImagery
+    ? "oklch(0.95 0.16 100)"
+    : theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.32 0.06 175)";
   const routeColor = theme === "dark" ? "oklch(0.85 0.16 200)" : "oklch(0.32 0.06 175)";
   const routeHalo = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.42 0.07 175)";
 
   return (
     <MapContainer center={center} zoom={18} className="h-full w-full" zoomControl={false}>
       <TileLayer
-        attribution='&copy; OpenStreetMap &copy; CARTO'
+        key={base.id}
+        attribution={base.attribution}
         url={tileUrl}
-        subdomains="abcd"
-        maxZoom={20}
+        subdomains={base.subdomains ?? "abcd"}
+        maxZoom={base.maxZoom ?? 20}
       />
+      {base.overlayUrl && (
+        <TileLayer url={base.overlayUrl} subdomains="abcd" maxZoom={base.maxZoom ?? 20} />
+      )}
+
+
 
       {showGrid && grids.map((g) => (
         <Rectangle
