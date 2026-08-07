@@ -84,13 +84,13 @@ export default function GridAreaPicker({ spec, theme = "light", onChange }: Prop
 
       <Rectangle
         bounds={bounds}
-        pathOptions={{ color: "#0ea5a2", weight: 2, fillOpacity: 0.08 }}
+        pathOptions={{ color: gridColor, weight: 2, fillOpacity: 0.08 }}
       />
       {cells.map((c) => (
         <Rectangle
           key={c.geocode}
           bounds={c.bounds}
-          pathOptions={{ color: "#0ea5a2", weight: 0.5, opacity: 0.5, fillOpacity: 0 }}
+          pathOptions={{ color: gridColor, weight: 0.5, opacity: 0.5, fillOpacity: 0 }}
         />
       ))}
 
