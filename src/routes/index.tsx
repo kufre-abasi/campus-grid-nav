@@ -837,6 +837,10 @@ function Index() {
           </Suspense>
           </ClientOnly>
 
+          <BasemapPicker value={basemap} onChange={setBasemap} floating />
+
+
+
           {/* Off-grid / on-grid status chip (top-left of map) */}
           {userLocation && (() => {
             const g = findGridByCoord(userLocation[0], userLocation[1]);
