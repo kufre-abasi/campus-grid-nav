@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Crosshair } from "lucide-react";
 import { BUILDINGS, CAMPUS_CENTER, GRIDS, type Building, type Grid } from "@/lib/campus-data";
+import { getBasemap, type BasemapId } from "@/lib/basemaps";
 
 
 const buildingIcon = L.divIcon({
