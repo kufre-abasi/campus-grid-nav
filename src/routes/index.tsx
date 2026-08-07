@@ -23,6 +23,9 @@ import {
   ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpLeft, CornerUpRight, Flag, ListChecks,
 } from "lucide-react";
 
+import BasemapPicker from "@/components/BasemapPicker";
+import { type BasemapId } from "@/lib/basemaps";
+
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
 export const Route = createFileRoute("/")({
@@ -200,6 +203,7 @@ function Index() {
     ) ?? null;
 
   const [showGrid, setShowGrid] = useState(false);
+  const [basemap, setBasemap] = useState<BasemapId>("default");
   const [query, setQuery] = useState("");
   const [selectedBuilding, setSelectedBuilding] = useState<Building | null>(null);
   const [selectedGrid, setSelectedGrid] = useState<Grid | null>(null);
@@ -815,6 +819,7 @@ function Index() {
           }>
             <CampusMap
               showGrid={showGrid}
+              basemap={basemap}
               grids={GRIDS}
               buildings={BUILDINGS}
               center={CAMPUS_CENTER}
@@ -831,6 +836,10 @@ function Index() {
             />
           </Suspense>
           </ClientOnly>
+
+          <BasemapPicker value={basemap} onChange={setBasemap} floating />
+
+
 
           {/* Off-grid / on-grid status chip (top-left of map) */}
           {userLocation && (() => {
