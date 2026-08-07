@@ -819,6 +819,7 @@ function Index() {
           }>
             <CampusMap
               showGrid={showGrid}
+              basemap={basemap}
               grids={GRIDS}
               buildings={BUILDINGS}
               center={CAMPUS_CENTER}
