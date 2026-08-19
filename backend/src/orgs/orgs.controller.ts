@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { OrgRole } from '@prisma/client';
 import { IsEmail, IsEnum, IsString, MinLength } from 'class-validator';
 import { OrgsService } from './orgs.service';
@@ -7,20 +17,27 @@ import { AuthUser, CurrentOrgId, CurrentUser } from '../common/current-user.deco
 import { RequireOrgRole } from '../common/org-role.decorator';
 import { OrgGuard } from '../common/org.guard';
 
-
-class CreateOrgDto { @IsString() @MinLength(2) name!: string; }
+class CreateOrgDto {
+  @IsString() @MinLength(2) name!: string;
+}
 class InviteDto {
   @IsEmail() email!: string;
   @IsEnum(OrgRole) role!: OrgRole;
 }
-class SetRoleDto { @IsEnum(OrgRole) role!: OrgRole; }
-class AcceptDto { @IsString() token!: string; }
+class SetRoleDto {
+  @IsEnum(OrgRole) role!: OrgRole;
+}
+class AcceptDto {
+  @IsString() token!: string;
+}
 
 @Controller('orgs')
 @UseGuards(OrgGuard)
 export class OrgsController {
-  constructor(private readonly orgs: OrgsService, private readonly prisma: PrismaService) {}
-
+  constructor(
+    private readonly orgs: OrgsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get()
   mine(@CurrentUser() user: AuthUser) {
@@ -83,10 +100,12 @@ export class OrgsController {
     // Attach actor display info
     const userIds = Array.from(new Set(rows.map((r) => r.userId).filter(Boolean))) as string[];
     const users = userIds.length
-      ? await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, displayName: true } })
+      ? await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, email: true, displayName: true },
+        })
       : [];
     const map = new Map(users.map((u) => [u.id, u]));
-    return rows.map((r) => ({ ...r, actor: r.userId ? map.get(r.userId) ?? null : null }));
+    return rows.map((r) => ({ ...r, actor: r.userId ? (map.get(r.userId) ?? null) : null }));
   }
 }
-

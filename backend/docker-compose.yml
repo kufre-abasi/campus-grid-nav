@@ -1,4 +1,4 @@
-version: "3.9"
+version: '3.9'
 services:
   postgres:
     image: postgis/postgis:16-3.4
@@ -6,28 +6,28 @@ services:
       POSTGRES_USER: geogrid
       POSTGRES_PASSWORD: geogrid
       POSTGRES_DB: geogrid
-    ports: ["5432:5432"]
-    volumes: ["pgdata:/var/lib/postgresql/data"]
+    ports: ['5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
 
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ['6379:6379']
 
   # Optional self-hosted OSRM for the campus extract.
   # Pre-process an OSM extract once, then mount the data volume.
   osrm:
     image: osrm/osrm-backend:latest
     command: osrm-routed --algorithm mld /data/campus.osrm
-    ports: ["5000:5000"]
-    volumes: ["./osrm-data:/data"]
-    profiles: ["osrm"]
+    ports: ['5000:5000']
+    volumes: ['./osrm-data:/data']
+    profiles: ['osrm']
 
   api:
     build: .
     env_file: .env
     depends_on: [postgres, redis]
-    ports: ["3001:3001"]
-    profiles: ["api"]
+    ports: ['3001:3001']
+    profiles: ['api']
 
 volumes:
   pgdata:

@@ -23,7 +23,9 @@ describe('OrgGuard', () => {
 
   it('rejects insufficient role', () => {
     jest.spyOn(Reflector.prototype, 'getAllAndOverride').mockReturnValueOnce(OrgRole.ADMIN);
-    expect(() => guard.canActivate(ctx({ orgId: 'o1', orgRole: 'EDITOR' }))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(ctx({ orgId: 'o1', orgRole: 'EDITOR' }))).toThrow(
+      ForbiddenException,
+    );
   });
 
   it('honors SUPERADMIN bypass', () => {

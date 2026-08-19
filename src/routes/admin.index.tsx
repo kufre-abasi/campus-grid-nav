@@ -4,8 +4,21 @@ import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/")({ component: Dashboard });
 
-interface Stats { campuses: number; buildings: number; features: number; grids: number; members: number; imports: number }
-interface AuditRow { id: string; action: string; entity: string; ts: string; actor?: { email: string; displayName?: string | null } | null }
+interface Stats {
+  campuses: number;
+  buildings: number;
+  features: number;
+  grids: number;
+  members: number;
+  imports: number;
+}
+interface AuditRow {
+  id: string;
+  action: string;
+  entity: string;
+  ts: string;
+  actor?: { email: string; displayName?: string | null } | null;
+}
 
 function Dashboard() {
   const [stats, setStats] = useState<Stats | null>(null);
@@ -17,7 +30,10 @@ function Dashboard() {
       api<Stats>("/orgs/current/stats"),
       api<AuditRow[]>("/orgs/current/audit?take=10").catch(() => []),
     ])
-      .then(([s, r]) => { setStats(s); setRecent(r); })
+      .then(([s, r]) => {
+        setStats(s);
+        setRecent(r);
+      })
       .catch((e) => setErr(String(e.message ?? e)));
   }, []);
 
@@ -48,7 +64,9 @@ function Dashboard() {
       </div>
 
       <div>
-        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Recent activity</h3>
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Recent activity
+        </h3>
         <div className="overflow-hidden rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead className="bg-muted text-muted-foreground">
@@ -65,15 +83,19 @@ function Dashboard() {
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
                     {new Date(r.ts).toLocaleString()}
                   </td>
-                  <td className="px-3 py-2">{r.actor?.displayName ?? r.actor?.email ?? "system"}</td>
+                  <td className="px-3 py-2">
+                    {r.actor?.displayName ?? r.actor?.email ?? "system"}
+                  </td>
                   <td className="px-3 py-2 font-mono text-xs">{r.action}</td>
                   <td className="px-3 py-2">{r.entity}</td>
                 </tr>
               ))}
               {recent.length === 0 && (
-                <tr><td colSpan={4} className="px-3 py-6 text-center text-muted-foreground">
-                  No activity yet. Try running an import.
-                </td></tr>
+                <tr>
+                  <td colSpan={4} className="px-3 py-6 text-center text-muted-foreground">
+                    No activity yet. Try running an import.
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>

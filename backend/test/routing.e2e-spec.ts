@@ -17,11 +17,18 @@ describe('Routing (e2e)', () => {
   const writes: unknown[] = [];
 
   const fakeRedis = {
-    get: async <T,>(k: string) => (cache.get(k) as T) ?? null,
-    set: async (k: string, v: unknown) => { cache.set(k, v); },
+    get: async <T>(k: string) => (cache.get(k) as T) ?? null,
+    set: async (k: string, v: unknown) => {
+      cache.set(k, v);
+    },
   };
   const fakePrisma = {
-    route: { create: async ({ data }: { data: unknown }) => { writes.push(data); return data; } },
+    route: {
+      create: async ({ data }: { data: unknown }) => {
+        writes.push(data);
+        return data;
+      },
+    },
   };
 
   beforeAll(async () => {
@@ -30,21 +37,41 @@ describe('Routing (e2e)', () => {
       ok: true,
       status: 200,
       json: async () => ({
-        routes: [{
-          distance: 123, duration: 90,
-          geometry: { coordinates: [[7.9, 5.03], [7.91, 5.04]] },
-          legs: [{ steps: [
-            { maneuver: { type: 'depart', modifier: 'north' }, name: 'Main', distance: 50, duration: 40 },
-            { maneuver: { type: 'arrive' }, name: '', distance: 0, duration: 0 },
-          ] }],
-        }],
+        routes: [
+          {
+            distance: 123,
+            duration: 90,
+            geometry: {
+              coordinates: [
+                [7.9, 5.03],
+                [7.91, 5.04],
+              ],
+            },
+            legs: [
+              {
+                steps: [
+                  {
+                    maneuver: { type: 'depart', modifier: 'north' },
+                    name: 'Main',
+                    distance: 50,
+                    duration: 40,
+                  },
+                  { maneuver: { type: 'arrive' }, name: '', distance: 0, duration: 0 },
+                ],
+              },
+            ],
+          },
+        ],
       }),
     })) as unknown as typeof fetch;
 
     const moduleRef = await Test.createTestingModule({ imports: [RoutingModule] })
-      .overrideProvider(RedisService).useValue(fakeRedis)
-      .overrideProvider(PrismaService).useValue(fakePrisma)
-      .overrideGuard(JwtAuthGuard).useValue({
+      .overrideProvider(RedisService)
+      .useValue(fakeRedis)
+      .overrideProvider(PrismaService)
+      .useValue(fakePrisma)
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
         canActivate: (ctx: ExecutionContext) => {
           ctx.switchToHttp().getRequest().user = { id: 'u1', email: 't@x', role: 'USER' };
           return true;

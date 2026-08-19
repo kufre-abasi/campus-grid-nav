@@ -5,11 +5,25 @@ import { api } from "@/lib/api";
 export const Route = createFileRoute("/admin/grids")({ component: GridsPage });
 
 interface Grid {
-  id: string; campusId: string; geocode: string; row: number; col: number;
-  centerLat: number; centerLng: number; label?: string | null; notes?: string | null;
-  version: number; updatedAt: string;
+  id: string;
+  campusId: string;
+  geocode: string;
+  row: number;
+  col: number;
+  centerLat: number;
+  centerLng: number;
+  label?: string | null;
+  notes?: string | null;
+  version: number;
+  updatedAt: string;
 }
-interface AuditRow { id: string; action: string; ts: string; diff?: any; actor?: any }
+interface AuditRow {
+  id: string;
+  action: string;
+  ts: string;
+  diff?: any;
+  actor?: any;
+}
 
 function GridsPage() {
   const [campusId, setCampusId] = useState("");
@@ -21,17 +35,23 @@ function GridsPage() {
 
   const load = () => {
     if (!campusId) return;
-    api<Grid[]>(`/grids?campusId=${encodeURIComponent(campusId)}`).then(setGrids).catch((e) => setErr(e.message));
+    api<Grid[]>(`/grids?campusId=${encodeURIComponent(campusId)}`)
+      .then(setGrids)
+      .catch((e) => setErr(e.message));
   };
-  useEffect(() => { load(); }, [campusId]);
+  useEffect(() => {
+    load();
+  }, [campusId]);
 
   async function save() {
     if (!editing) return;
     await api(`/grids/${editing.id}`, {
       method: "PATCH",
       body: JSON.stringify({
-        label: editing.label, notes: editing.notes,
-        centerLat: editing.centerLat, centerLng: editing.centerLng,
+        label: editing.label,
+        notes: editing.notes,
+        centerLat: editing.centerLat,
+        centerLng: editing.centerLng,
       }),
     });
     setEditing(null);
@@ -59,8 +79,12 @@ function GridsPage() {
         </div>
         <label className="text-sm">
           <span className="mr-2 text-muted-foreground">Campus ID</span>
-          <input value={campusId} onChange={(e) => setCampusId(e.target.value)}
-            placeholder="cmp_..." className="rounded-md border border-border bg-background px-2 py-1.5" />
+          <input
+            value={campusId}
+            onChange={(e) => setCampusId(e.target.value)}
+            placeholder="cmp_..."
+            className="rounded-md border border-border bg-background px-2 py-1.5"
+          />
         </label>
       </div>
       {err && <p className="text-sm text-destructive">{err}</p>}
@@ -81,72 +105,132 @@ function GridsPage() {
             {grids.map((g) => (
               <tr key={g.id} className="border-t border-border">
                 <td className="px-3 py-2 font-mono">{g.geocode}</td>
-                <td className="px-3 py-2 text-right">{g.row}/{g.col}</td>
+                <td className="px-3 py-2 text-right">
+                  {g.row}/{g.col}
+                </td>
                 <td className="px-3 py-2 text-right font-mono text-xs">
                   {g.centerLat.toFixed(5)}, {g.centerLng.toFixed(5)}
                 </td>
                 <td className="px-3 py-2">{g.label ?? "—"}</td>
                 <td className="px-3 py-2 text-right">{g.version}</td>
                 <td className="px-3 py-2 text-right space-x-2">
-                  <button onClick={() => setEditing(g)} className="text-xs text-primary hover:underline">Edit</button>
-                  <button onClick={() => openHistory(g.id)} className="text-xs text-muted-foreground hover:underline">History</button>
-                  <button onClick={() => remove(g.id)} className="text-xs text-destructive hover:underline">Delete</button>
+                  <button
+                    onClick={() => setEditing(g)}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => openHistory(g.id)}
+                    className="text-xs text-muted-foreground hover:underline"
+                  >
+                    History
+                  </button>
+                  <button
+                    onClick={() => remove(g.id)}
+                    className="text-xs text-destructive hover:underline"
+                  >
+                    Delete
+                  </button>
                 </td>
               </tr>
             ))}
             {grids.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
-                {campusId ? "No grids." : "Enter a campus ID to load grids."}
-              </td></tr>
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
+                  {campusId ? "No grids." : "Enter a campus ID to load grids."}
+                </td>
+              </tr>
             )}
           </tbody>
         </table>
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setEditing(null)}>
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setEditing(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="font-semibold mb-4">Edit {editing.geocode}</h3>
             <div className="space-y-3 text-sm">
               <label className="block">
                 <span className="text-muted-foreground">Label</span>
-                <input value={editing.label ?? ""} onChange={(e) => setEditing({ ...editing, label: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+                <input
+                  value={editing.label ?? ""}
+                  onChange={(e) => setEditing({ ...editing, label: e.target.value })}
+                  className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+                />
               </label>
               <label className="block">
                 <span className="text-muted-foreground">Notes</span>
-                <textarea value={editing.notes ?? ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" rows={3} />
+                <textarea
+                  value={editing.notes ?? ""}
+                  onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
+                  className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+                  rows={3}
+                />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
                   <span className="text-muted-foreground">Lat</span>
-                  <input type="number" step="0.00001" value={editing.centerLat}
-                    onChange={(e) => setEditing({ ...editing, centerLat: parseFloat(e.target.value) })}
-                    className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+                  <input
+                    type="number"
+                    step="0.00001"
+                    value={editing.centerLat}
+                    onChange={(e) =>
+                      setEditing({ ...editing, centerLat: parseFloat(e.target.value) })
+                    }
+                    className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+                  />
                 </label>
                 <label className="block">
                   <span className="text-muted-foreground">Lng</span>
-                  <input type="number" step="0.00001" value={editing.centerLng}
-                    onChange={(e) => setEditing({ ...editing, centerLng: parseFloat(e.target.value) })}
-                    className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+                  <input
+                    type="number"
+                    step="0.00001"
+                    value={editing.centerLng}
+                    onChange={(e) =>
+                      setEditing({ ...editing, centerLng: parseFloat(e.target.value) })
+                    }
+                    className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+                  />
                 </label>
               </div>
             </div>
             <div className="mt-6 flex justify-end gap-2">
-              <button onClick={() => setEditing(null)} className="text-sm px-3 py-1.5 rounded-md hover:bg-muted">Cancel</button>
-              <button onClick={save} className="text-sm px-4 py-1.5 rounded-md bg-primary text-primary-foreground">Save</button>
+              <button
+                onClick={() => setEditing(null)}
+                className="text-sm px-3 py-1.5 rounded-md hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={save}
+                className="text-sm px-4 py-1.5 rounded-md bg-primary text-primary-foreground"
+              >
+                Save
+              </button>
             </div>
           </div>
         </div>
       )}
 
       {historyFor && history && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4"
-          onClick={() => { setHistoryFor(null); setHistory(null); }}>
-          <div className="w-full max-w-2xl max-h-[80vh] overflow-auto rounded-2xl border border-border bg-card p-6"
-            onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4"
+          onClick={() => {
+            setHistoryFor(null);
+            setHistory(null);
+          }}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[80vh] overflow-auto rounded-2xl border border-border bg-card p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="font-semibold mb-4">Version history</h3>
             <ol className="space-y-2 text-sm">
               {history.map((h) => (
@@ -155,7 +239,11 @@ function GridsPage() {
                     <span>{h.action}</span>
                     <span>{new Date(h.ts).toLocaleString()}</span>
                   </div>
-                  {h.diff ? <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(h.diff, null, 2)}</pre> : null}
+                  {h.diff ? (
+                    <pre className="text-xs whitespace-pre-wrap">
+                      {JSON.stringify(h.diff, null, 2)}
+                    </pre>
+                  ) : null}
                 </li>
               ))}
               {history.length === 0 && <li className="text-muted-foreground">No history.</li>}

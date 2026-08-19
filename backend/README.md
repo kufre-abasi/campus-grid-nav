@@ -53,24 +53,24 @@ docker compose --profile osrm up -d
 
 ## Important endpoints
 
-| Method | Path                                    | Auth     | Notes                              |
-| ------ | --------------------------------------- | -------- | ---------------------------------- |
-| POST   | `/api/v1/auth/register`                 | Public   | email + password                   |
-| POST   | `/api/v1/auth/login`                    | Public   |                                    |
-| GET    | `/api/v1/auth/google`                   | Public   | starts OAuth                       |
-| GET    | `/api/v1/auth/google/callback`          | Public   | redirects to `FRONTEND_AUTH_REDIRECT` with tokens |
-| POST   | `/api/v1/auth/refresh`                  | Public   | rotates refresh tokens             |
-| GET    | `/api/v1/campus/:id/grid`               | Public   | full grid as GeoJSON               |
-| GET    | `/api/v1/campus/:id/geocode?lat=&lng=`  | Public   | reverse geocode                    |
-| GET    | `/api/v1/campus/:id/grid/:geocode`      | Public   | forward geocode                    |
-| GET    | `/api/v1/buildings?q=…`                 | Public   | building search                    |
-| POST   | `/api/v1/routing/route`                 | User     | Redis-cached, logs analytics       |
-| GET    | `/api/v1/history`                       | User     |                                    |
-| GET    | `/api/v1/saved-routes`                  | User     |                                    |
-| POST   | `/api/v1/reviews`                       | User     |                                    |
-| POST   | `/api/v1/buildings`                     | Editor+  |                                    |
-| POST   | `/api/v1/features`                      | Editor+  | GeoJSON in/out                     |
-| GET    | `/api/v1/admin/analytics`               | Admin    | top destinations, profile/source mix, avg rating |
+| Method | Path                                   | Auth    | Notes                                             |
+| ------ | -------------------------------------- | ------- | ------------------------------------------------- |
+| POST   | `/api/v1/auth/register`                | Public  | email + password                                  |
+| POST   | `/api/v1/auth/login`                   | Public  |                                                   |
+| GET    | `/api/v1/auth/google`                  | Public  | starts OAuth                                      |
+| GET    | `/api/v1/auth/google/callback`         | Public  | redirects to `FRONTEND_AUTH_REDIRECT` with tokens |
+| POST   | `/api/v1/auth/refresh`                 | Public  | rotates refresh tokens                            |
+| GET    | `/api/v1/campus/:id/grid`              | Public  | full grid as GeoJSON                              |
+| GET    | `/api/v1/campus/:id/geocode?lat=&lng=` | Public  | reverse geocode                                   |
+| GET    | `/api/v1/campus/:id/grid/:geocode`     | Public  | forward geocode                                   |
+| GET    | `/api/v1/buildings?q=…`                | Public  | building search                                   |
+| POST   | `/api/v1/routing/route`                | User    | Redis-cached, logs analytics                      |
+| GET    | `/api/v1/history`                      | User    |                                                   |
+| GET    | `/api/v1/saved-routes`                 | User    |                                                   |
+| POST   | `/api/v1/reviews`                      | User    |                                                   |
+| POST   | `/api/v1/buildings`                    | Editor+ |                                                   |
+| POST   | `/api/v1/features`                     | Editor+ | GeoJSON in/out                                    |
+| GET    | `/api/v1/admin/analytics`              | Admin   | top destinations, profile/source mix, avg rating  |
 
 ## Caching
 

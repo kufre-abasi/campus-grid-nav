@@ -42,10 +42,17 @@ export class ImportsController {
   @RequireOrgRole(OrgRole.VIEWER)
   async template(@Param('kind') kind: string, @Res() res: Response) {
     const upper = kind.toUpperCase();
-    if (!['GRIDS', 'BUILDINGS', 'FEATURES'].includes(upper)) throw new BadRequestException('Invalid template kind');
+    if (!['GRIDS', 'BUILDINGS', 'FEATURES'].includes(upper))
+      throw new BadRequestException('Invalid template kind');
     const buf = await buildTemplate(upper as any);
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename="${upper.toLowerCase()}-template.xlsx"`);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${upper.toLowerCase()}-template.xlsx"`,
+    );
     res.send(buf);
   }
 
@@ -60,7 +67,8 @@ export class ImportsController {
     @CurrentUser() user: AuthUser,
   ) {
     const upper = kind.toUpperCase();
-    if (!['GRIDS', 'BUILDINGS', 'FEATURES'].includes(upper)) throw new BadRequestException('Invalid import kind');
+    if (!['GRIDS', 'BUILDINGS', 'FEATURES'].includes(upper))
+      throw new BadRequestException('Invalid import kind');
     if (!file) throw new BadRequestException('Missing file');
     if (!campusId) throw new BadRequestException('Missing campusId');
     return this.svc.run(upper as ImportKind, {

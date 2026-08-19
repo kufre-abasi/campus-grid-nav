@@ -15,11 +15,17 @@ import { RoutingService } from './routing.service';
 import { CurrentUser, AuthUser } from '../common/current-user.decorator';
 
 class RouteDto {
-  @IsArray() @ArrayMinSize(2) @ArrayMaxSize(2) @IsNumber({}, { each: true })
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsNumber({}, { each: true })
   @Type(() => Number)
   origin!: [number, number];
 
-  @IsArray() @ArrayMinSize(2) @ArrayMaxSize(2) @IsNumber({}, { each: true })
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsNumber({}, { each: true })
   @Type(() => Number)
   destination!: [number, number];
 
@@ -34,6 +40,12 @@ export class RoutingController {
 
   @Post('route')
   route(@Body() dto: RouteDto, @CurrentUser() user: AuthUser) {
-    return this.routing.route(dto.origin, dto.destination, dto.profile, user.id, dto.destBuildingId);
+    return this.routing.route(
+      dto.origin,
+      dto.destination,
+      dto.profile,
+      user.id,
+      dto.destBuildingId,
+    );
   }
 }

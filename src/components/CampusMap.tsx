@@ -1,11 +1,21 @@
 import { useEffect, useRef } from "react";
-import { MapContainer, TileLayer, Rectangle, Polygon, Marker, Popup, Polyline, CircleMarker, useMapEvents, useMap } from "react-leaflet";
+import {
+  MapContainer,
+  TileLayer,
+  Rectangle,
+  Polygon,
+  Marker,
+  Popup,
+  Polyline,
+  CircleMarker,
+  useMapEvents,
+  useMap,
+} from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Crosshair } from "lucide-react";
 import { BUILDINGS, CAMPUS_CENTER, GRIDS, type Building, type Grid } from "@/lib/campus-data";
 import { getBasemap, type BasemapId } from "@/lib/basemaps";
-
 
 const buildingIcon = L.divIcon({
   className: "",
@@ -60,7 +70,11 @@ interface Props {
 }
 
 function ClickHandler({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
-  useMapEvents({ click(e) { onMapClick(e.latlng.lat, e.latlng.lng); } });
+  useMapEvents({
+    click(e) {
+      onMapClick(e.latlng.lat, e.latlng.lng);
+    },
+  });
   return null;
 }
 
@@ -90,7 +104,8 @@ function FitRoute({ route }: { route: [number, number][] | null }) {
   const last = useRef<string>("");
   useEffect(() => {
     if (!route || route.length < 2) return;
-    const a = route[0], b = route[route.length - 1];
+    const a = route[0],
+      b = route[route.length - 1];
     const sig = `${a[0].toFixed(5)},${a[1].toFixed(5)}|${b[0].toFixed(5)},${b[1].toFixed(5)}|${route.length}`;
     if (sig === last.current) return;
     last.current = sig;
@@ -107,7 +122,10 @@ function RecenterControl({ anchor }: { anchor: [number, number] | null }) {
   return (
     <button
       type="button"
-      onClick={(e) => { e.stopPropagation(); map.flyTo(anchor, Math.max(map.getZoom(), 18), { duration: 0.6 }); }}
+      onClick={(e) => {
+        e.stopPropagation();
+        map.flyTo(anchor, Math.max(map.getZoom(), 18), { duration: 0.6 });
+      }}
       className="absolute bottom-24 right-3 z-[600] grid h-11 w-11 place-items-center rounded-full border border-border/60 bg-card/90 text-foreground shadow-lg backdrop-blur-xl transition hover:bg-card lg:bottom-6"
       title="Re-center"
       aria-label="Re-center map"
@@ -117,28 +135,43 @@ function RecenterControl({ anchor }: { anchor: [number, number] | null }) {
   );
 }
 
-
-
 export default function CampusMap(props: Props) {
   const {
-    showGrid, theme, basemap = "default",
-    grids = GRIDS, buildings = BUILDINGS, center = CAMPUS_CENTER, selectedBuilding, userLocation, route,
-    drawMode, drawnFeatures, pendingDraw,
-    onMapClick, onGridClick, onBuildingClick,
+    showGrid,
+    theme,
+    basemap = "default",
+    grids = GRIDS,
+    buildings = BUILDINGS,
+    center = CAMPUS_CENTER,
+    selectedBuilding,
+    userLocation,
+    route,
+    drawMode,
+    drawnFeatures,
+    pendingDraw,
+    onMapClick,
+    onGridClick,
+    onBuildingClick,
   } = props;
 
-  const flyTarget = selectedBuilding ? ([selectedBuilding.lat, selectedBuilding.lng] as [number, number]) : null;
+  const flyTarget = selectedBuilding
+    ? ([selectedBuilding.lat, selectedBuilding.lng] as [number, number])
+    : null;
 
   const base = getBasemap(basemap);
   const isImagery = base.id === "satellite" || base.id === "hybrid";
 
-  const tileUrl = base.url ?? (theme === "dark"
-    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-    : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png");
+  const tileUrl =
+    base.url ??
+    (theme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png");
 
   const gridColor = isImagery
     ? "oklch(0.95 0.16 100)"
-    : theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.32 0.06 175)";
+    : theme === "dark"
+      ? "oklch(0.74 0.16 200)"
+      : "oklch(0.32 0.06 175)";
   const routeColor = theme === "dark" ? "oklch(0.85 0.16 200)" : "oklch(0.32 0.06 175)";
   const routeHalo = theme === "dark" ? "oklch(0.74 0.16 200)" : "oklch(0.42 0.07 175)";
 
@@ -155,31 +188,39 @@ export default function CampusMap(props: Props) {
         <TileLayer url={base.overlayUrl} subdomains="abcd" maxZoom={base.maxZoom ?? 20} />
       )}
 
-
-
-      {showGrid && grids.map((g) => (
-        <Rectangle
-          key={g.id}
-          bounds={g.bounds}
-          pathOptions={{ color: gridColor, weight: 0.6, fillOpacity: 0.04, opacity: 0.5 }}
-          eventHandlers={{ click: () => onGridClick(g) }}
-        >
-          <Popup>
-            <div className="text-sm">
-              <div className="font-semibold">{g.geocode}</div>
-              <div className="text-xs opacity-70">{g.centerLat.toFixed(6)}, {g.centerLng.toFixed(6)}</div>
-            </div>
-          </Popup>
-        </Rectangle>
-      ))}
+      {showGrid &&
+        grids.map((g) => (
+          <Rectangle
+            key={g.id}
+            bounds={g.bounds}
+            pathOptions={{ color: gridColor, weight: 0.6, fillOpacity: 0.04, opacity: 0.5 }}
+            eventHandlers={{ click: () => onGridClick(g) }}
+          >
+            <Popup>
+              <div className="text-sm">
+                <div className="font-semibold">{g.geocode}</div>
+                <div className="text-xs opacity-70">
+                  {g.centerLat.toFixed(6)}, {g.centerLng.toFixed(6)}
+                </div>
+              </div>
+            </Popup>
+          </Rectangle>
+        ))}
 
       {buildings.map((b) => (
-        <Marker key={b.id} position={[b.lat, b.lng]} icon={buildingIcon} eventHandlers={{ click: () => onBuildingClick(b) }}>
+        <Marker
+          key={b.id}
+          position={[b.lat, b.lng]}
+          icon={buildingIcon}
+          eventHandlers={{ click: () => onBuildingClick(b) }}
+        >
           <Popup>
             <div className="text-sm">
               <div className="font-semibold">{b.name}</div>
               <div className="text-xs opacity-70">{b.category}</div>
-              <div className="text-xs opacity-70">Geocode: {grids.find(g => g.id === b.gridId)?.geocode ?? "off-grid"}</div>
+              <div className="text-xs opacity-70">
+                Geocode: {grids.find((g) => g.id === b.gridId)?.geocode ?? "off-grid"}
+              </div>
             </div>
           </Popup>
         </Marker>
@@ -193,59 +234,103 @@ export default function CampusMap(props: Props) {
 
       {route && route.length > 1 && (
         <>
-          <Polyline positions={route} pathOptions={{ color: routeHalo, weight: 12, opacity: 0.18 }} />
           <Polyline
             positions={route}
-            pathOptions={{ color: routeColor, weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round", dashArray: "1 12", className: "route-line" }}
+            pathOptions={{ color: routeHalo, weight: 12, opacity: 0.18 }}
+          />
+          <Polyline
+            positions={route}
+            pathOptions={{
+              color: routeColor,
+              weight: 5,
+              opacity: 0.95,
+              lineCap: "round",
+              lineJoin: "round",
+              dashArray: "1 12",
+              className: "route-line",
+            }}
           />
         </>
       )}
 
       {drawnFeatures.map((f) => {
         if (!f.coords || f.coords.length === 0) return null;
-        const featureColor = f.category?.toLowerCase().includes("path") || f.category?.toLowerCase().includes("road")
-          ? (theme === "dark" ? "oklch(0.85 0.16 90)" : "oklch(0.55 0.14 70)")
-          : "oklch(0.7 0.18 320)";
+        const featureColor =
+          f.category?.toLowerCase().includes("path") || f.category?.toLowerCase().includes("road")
+            ? theme === "dark"
+              ? "oklch(0.85 0.16 90)"
+              : "oklch(0.55 0.14 70)"
+            : "oklch(0.7 0.18 320)";
         const popup = (
           <Popup>
             <div className="text-sm">
               <div className="font-semibold">{f.name}</div>
-              <div className="text-xs opacity-70">{f.category} · {f.type}</div>
+              <div className="text-xs opacity-70">
+                {f.category} · {f.type}
+              </div>
             </div>
           </Popup>
         );
         if (f.type === "point") {
           return (
-            <CircleMarker key={f.id} center={f.coords[0]} radius={6}
-              pathOptions={{ color: featureColor, fillColor: featureColor, fillOpacity: 1 }}>
+            <CircleMarker
+              key={f.id}
+              center={f.coords[0]}
+              radius={6}
+              pathOptions={{ color: featureColor, fillColor: featureColor, fillOpacity: 1 }}
+            >
               {popup}
             </CircleMarker>
           );
         }
         if (f.type === "line") {
           return (
-            <Polyline key={f.id} positions={f.coords}
-              pathOptions={{ color: featureColor, weight: 4, opacity: 0.9, lineCap: "round", lineJoin: "round" }}>
+            <Polyline
+              key={f.id}
+              positions={f.coords}
+              pathOptions={{
+                color: featureColor,
+                weight: 4,
+                opacity: 0.9,
+                lineCap: "round",
+                lineJoin: "round",
+              }}
+            >
               {popup}
             </Polyline>
           );
         }
         return (
-          <Polygon key={f.id} positions={f.coords}
-            pathOptions={{ color: featureColor, weight: 2, fillColor: featureColor, fillOpacity: 0.2 }}>
+          <Polygon
+            key={f.id}
+            positions={f.coords}
+            pathOptions={{
+              color: featureColor,
+              weight: 2,
+              fillColor: featureColor,
+              fillOpacity: 0.2,
+            }}
+          >
             {popup}
           </Polygon>
         );
       })}
 
-
       {pendingDraw.length > 0 && (
         <>
           {pendingDraw.map((p, i) => (
-            <CircleMarker key={i} center={p} radius={4} pathOptions={{ color: "oklch(0.78 0.2 320)" }} />
+            <CircleMarker
+              key={i}
+              center={p}
+              radius={4}
+              pathOptions={{ color: "oklch(0.78 0.2 320)" }}
+            />
           ))}
           {pendingDraw.length > 1 && drawMode === "line" && (
-            <Polyline positions={pendingDraw} pathOptions={{ color: "oklch(0.78 0.2 320)", dashArray: "4 4" }} />
+            <Polyline
+              positions={pendingDraw}
+              pathOptions={{ color: "oklch(0.78 0.2 320)", dashArray: "4 4" }}
+            />
           )}
         </>
       )}
@@ -257,4 +342,3 @@ export default function CampusMap(props: Props) {
     </MapContainer>
   );
 }
-

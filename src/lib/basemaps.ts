@@ -32,7 +32,8 @@ export const BASEMAPS: Basemap[] = [
     id: "hybrid",
     label: "Hybrid",
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    overlayUrl: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png",
+    overlayUrl:
+      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png",
     attribution: "Imagery &copy; Esri &middot; Labels &copy; CARTO",
     subdomains: "abcd",
     maxZoom: 19,

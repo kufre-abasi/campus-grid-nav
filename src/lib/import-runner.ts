@@ -45,8 +45,7 @@ function wktToGeoJson(wkt: string) {
     return [x, y];
   };
   if (type === "POINT") return { type: "Point", coordinates: pair(body) };
-  if (type === "LINESTRING")
-    return { type: "LineString", coordinates: body.split(",").map(pair) };
+  if (type === "LINESTRING") return { type: "LineString", coordinates: body.split(",").map(pair) };
   const ring = body.replace(/^\(|\)$/g, "");
   return { type: "Polygon", coordinates: [ring.split(",").map(pair)] };
 }
@@ -67,7 +66,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
   const { data: userRes } = await supabase.auth.getUser();
   const userId = userRes.user?.id ?? null;
 
-  const { data: job, error: jobErr } = await supabase
+  const { data: job, error: jobErr } = (await supabase
     .from("import_jobs")
     .insert({
       orgId,
@@ -78,7 +77,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
       createdBy: userId,
     } as never)
     .select("id")
-    .single() as { data: { id: string }; error: { message: string } | null };
+    .single()) as { data: { id: string }; error: { message: string } | null };
   if (jobErr) throw new Error(jobErr.message);
 
   const errors: RowError[] = [];
@@ -182,7 +181,9 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             created++;
           }
         } else {
-          const type = String(r.type ?? "").trim().toUpperCase();
+          const type = String(r.type ?? "")
+            .trim()
+            .toUpperCase();
           if (!["POINT", "LINE", "LINESTRING", "POLYGON"].includes(type))
             throw new Error("type must be POINT, LINE or POLYGON");
           const geojson = wktToGeoJson(String(r.geometryWKT ?? ""));
@@ -222,10 +223,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
         status: "FAILED",
         totalRows: total,
         errorCount: errors.length + 1,
-        errors: [
-          ...errors,
-          { row: 0, message: e instanceof Error ? e.message : String(e) },
-        ],
+        errors: [...errors, { row: 0, message: e instanceof Error ? e.message : String(e) }],
         finishedAt: new Date().toISOString(),
       } as never)
       .eq("id", job.id);

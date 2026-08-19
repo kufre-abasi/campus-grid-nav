@@ -23,7 +23,8 @@ function wktToGeoJSON(wkt: string): { type: string; coordinates: unknown } | nul
     return [x, y];
   };
   if (type === 'POINT') return { type: 'Point', coordinates: toPair(body) };
-  if (type === 'LINESTRING') return { type: 'LineString', coordinates: body.split(',').map(toPair) };
+  if (type === 'LINESTRING')
+    return { type: 'LineString', coordinates: body.split(',').map(toPair) };
   if (type === 'POLYGON') {
     const inner = body.replace(/^\(|\)$/g, '');
     return { type: 'Polygon', coordinates: [inner.split(',').map(toPair)] };
@@ -33,7 +34,10 @@ function wktToGeoJSON(wkt: string): { type: string; coordinates: unknown } | nul
 
 @Injectable()
 export class ImportsService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   list(orgId: string) {
     return this.prisma.importJob.findMany({
@@ -66,45 +70,115 @@ export class ImportsService {
 
       const rows = await parseWorkbook(opts.buffer, kind as any);
       const errors: { row: number; message: string }[] = [];
-      let created = 0, updated = 0, skipped = 0;
+      let created = 0,
+        updated = 0,
+        skipped = 0;
 
       for (const r of rows) {
-        if (!r.data) { errors.push({ row: r.row, message: r.error ?? 'invalid' }); continue; }
+        if (!r.data) {
+          errors.push({ row: r.row, message: r.error ?? 'invalid' });
+          continue;
+        }
         try {
           if (kind === 'GRIDS') {
             const g = r.data as GridRow;
             const geocode = g.label ?? `R${g.row}C${g.col}`;
             const res = await this.prisma.grid.upsert({
               where: { campusId_row_col: { campusId: campus.id, row: g.row, col: g.col } },
-              create: { orgId: opts.orgId, campusId: campus.id, row: g.row, col: g.col, centerLat: g.centerLat, centerLng: g.centerLng, geocode, label: g.label, notes: g.notes },
-              update: { centerLat: g.centerLat, centerLng: g.centerLng, geocode, label: g.label, notes: g.notes },
+              create: {
+                orgId: opts.orgId,
+                campusId: campus.id,
+                row: g.row,
+                col: g.col,
+                centerLat: g.centerLat,
+                centerLng: g.centerLng,
+                geocode,
+                label: g.label,
+                notes: g.notes,
+              },
+              update: {
+                centerLat: g.centerLat,
+                centerLng: g.centerLng,
+                geocode,
+                label: g.label,
+                notes: g.notes,
+              },
             });
-            if (res.createdAt.getTime() === res.updatedAt.getTime()) created++; else updated++;
+            if (res.createdAt.getTime() === res.updatedAt.getTime()) created++;
+            else updated++;
           } else if (kind === 'BUILDINGS') {
             const b = r.data as BuildingRow;
             let gridId: string | undefined;
             if (b.gridRow != null && b.gridCol != null) {
-              const g = await this.prisma.grid.findUnique({ where: { campusId_row_col: { campusId: campus.id, row: b.gridRow, col: b.gridCol } } });
+              const g = await this.prisma.grid.findUnique({
+                where: {
+                  campusId_row_col: { campusId: campus.id, row: b.gridRow, col: b.gridCol },
+                },
+              });
               gridId = g?.id;
             }
-            const existing = await this.prisma.building.findFirst({ where: { orgId: opts.orgId, campusId: campus.id, name: b.name } });
+            const existing = await this.prisma.building.findFirst({
+              where: { orgId: opts.orgId, campusId: campus.id, name: b.name },
+            });
             if (existing) {
-              await this.prisma.building.update({ where: { id: existing.id }, data: { category: b.category, lat: b.lat, lng: b.lng, description: b.description, gridId } });
+              await this.prisma.building.update({
+                where: { id: existing.id },
+                data: {
+                  category: b.category,
+                  lat: b.lat,
+                  lng: b.lng,
+                  description: b.description,
+                  gridId,
+                },
+              });
               updated++;
             } else {
-              await this.prisma.building.create({ data: { orgId: opts.orgId, campusId: campus.id, name: b.name, category: b.category, lat: b.lat, lng: b.lng, description: b.description, gridId } });
+              await this.prisma.building.create({
+                data: {
+                  orgId: opts.orgId,
+                  campusId: campus.id,
+                  name: b.name,
+                  category: b.category,
+                  lat: b.lat,
+                  lng: b.lng,
+                  description: b.description,
+                  gridId,
+                },
+              });
               created++;
             }
           } else if (kind === 'FEATURES') {
             const f = r.data as FeatureRow;
             const geojson = wktToGeoJSON(f.geometryWKT);
-            if (!geojson) { errors.push({ row: r.row, message: 'Unparseable WKT' }); continue; }
-            const existing = await this.prisma.feature.findFirst({ where: { orgId: opts.orgId, campusId: campus.id, name: f.name } });
+            if (!geojson) {
+              errors.push({ row: r.row, message: 'Unparseable WKT' });
+              continue;
+            }
+            const existing = await this.prisma.feature.findFirst({
+              where: { orgId: opts.orgId, campusId: campus.id, name: f.name },
+            });
             if (existing) {
-              await this.prisma.feature.update({ where: { id: existing.id }, data: { type: f.type as FeatureType, category: f.category, geojson: geojson as any } });
+              await this.prisma.feature.update({
+                where: { id: existing.id },
+                data: {
+                  type: f.type as FeatureType,
+                  category: f.category,
+                  geojson: geojson as any,
+                },
+              });
               updated++;
             } else {
-              await this.prisma.feature.create({ data: { orgId: opts.orgId, campusId: campus.id, type: f.type as FeatureType, name: f.name, category: f.category, geojson: geojson as any, createdBy: opts.userId } });
+              await this.prisma.feature.create({
+                data: {
+                  orgId: opts.orgId,
+                  campusId: campus.id,
+                  type: f.type as FeatureType,
+                  name: f.name,
+                  category: f.category,
+                  geojson: geojson as any,
+                  createdBy: opts.userId,
+                },
+              });
               created++;
             }
           }
@@ -116,7 +190,8 @@ export class ImportsService {
       const final = await this.prisma.importJob.update({
         where: { id: job.id },
         data: {
-          status: errors.length && created + updated === 0 ? ImportStatus.FAILED : ImportStatus.COMPLETED,
+          status:
+            errors.length && created + updated === 0 ? ImportStatus.FAILED : ImportStatus.COMPLETED,
           totalRows: rows.length,
           createdCount: created,
           updatedCount: updated,
@@ -126,12 +201,23 @@ export class ImportsService {
           finishedAt: new Date(),
         },
       });
-      await this.audit.log({ orgId: opts.orgId, userId: opts.userId, action: 'import.run', entity: kind, entityId: job.id, diff: { created, updated, errors: errors.length } });
+      await this.audit.log({
+        orgId: opts.orgId,
+        userId: opts.userId,
+        action: 'import.run',
+        entity: kind,
+        entityId: job.id,
+        diff: { created, updated, errors: errors.length },
+      });
       return final;
     } catch (e: any) {
       return this.prisma.importJob.update({
         where: { id: job.id },
-        data: { status: ImportStatus.FAILED, errors: [{ row: 0, message: e?.message ?? 'failed' }] as any, finishedAt: new Date() },
+        data: {
+          status: ImportStatus.FAILED,
+          errors: [{ row: 0, message: e?.message ?? 'failed' }] as any,
+          finishedAt: new Date(),
+        },
       });
     }
   }

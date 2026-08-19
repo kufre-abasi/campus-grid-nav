@@ -65,7 +65,13 @@ export async function parseWorkbook<K extends keyof typeof SCHEMAS>(
     if (Object.values(obj).every((v) => v === null || v === undefined || v === '')) return;
     const parsed = schema.safeParse(obj);
     if (parsed.success) out.push({ row: rowNumber, data: parsed.data as any });
-    else out.push({ row: rowNumber, error: parsed.error.issues.map((i) => `${i.path.join('.') || 'row'}: ${i.message}`).join('; ') });
+    else
+      out.push({
+        row: rowNumber,
+        error: parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'row'}: ${i.message}`)
+          .join('; '),
+      });
   });
   return out;
 }

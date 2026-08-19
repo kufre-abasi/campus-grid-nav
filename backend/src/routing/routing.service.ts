@@ -68,7 +68,14 @@ export class RoutingService {
         (c: [number, number]) => [c[1], c[0]] as [number, number],
       );
       const steps: Step[] = (r.legs?.[0]?.steps ?? []).map(humanizeStep);
-      return { coords, distanceM: r.distance, durationS: r.duration, steps, source: 'osrm', profile };
+      return {
+        coords,
+        distanceM: r.distance,
+        durationS: r.duration,
+        steps,
+        source: 'osrm',
+        profile,
+      };
     } catch (err) {
       this.logger.warn(`OSRM failure, falling back: ${(err as Error).message}`);
       const d = haversine(from, to);
@@ -78,7 +85,12 @@ export class RoutingService {
         distanceM: d,
         durationS: d / speed,
         steps: [
-          { instruction: 'Head toward destination', distance: d, duration: d / speed, icon: 'depart' },
+          {
+            instruction: 'Head toward destination',
+            distance: d,
+            duration: d / speed,
+            icon: 'depart',
+          },
           { instruction: 'Arrive at destination', distance: 0, duration: 0, icon: 'arrive' },
         ],
         source: 'fallback',

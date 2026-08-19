@@ -33,7 +33,7 @@ function makeService() {
 describe('RoutingService — boundary-free routing', () => {
   it('routes between two points inside the campus grid', async () => {
     const svc = makeService();
-    const r = await svc.route([5.0372, 7.9123], [5.0380, 7.9130], RouteProfile.foot);
+    const r = await svc.route([5.0372, 7.9123], [5.038, 7.913], RouteProfile.foot);
     expect(r.coords.length).toBeGreaterThanOrEqual(2);
     expect(r.distanceM).toBeGreaterThan(0);
     expect(['osrm', 'fallback', 'cache']).toContain(r.source);
@@ -43,7 +43,10 @@ describe('RoutingService — boundary-free routing', () => {
     const svc = makeService();
     const r = await svc.route([51.5074, -0.1278], [5.0372, 7.9123], RouteProfile.car);
     expect(r.distanceM).toBeGreaterThan(1_000_000); // London → Uyo ≫ 1000 km
-    expect(r.coords).toEqual([[51.5074, -0.1278], [5.0372, 7.9123]]);
+    expect(r.coords).toEqual([
+      [51.5074, -0.1278],
+      [5.0372, 7.9123],
+    ]);
   });
 
   it('routes when both endpoints are off-grid', async () => {

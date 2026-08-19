@@ -41,10 +41,7 @@ export class GeocodingController {
   /** Forward: SQ## → polygon center. */
   @Public()
   @Get('grid/:geocode')
-  async forward(
-    @Param('campusId') campusId: string,
-    @Param('geocode') geocode: string,
-  ) {
+  async forward(@Param('campusId') campusId: string, @Param('geocode') geocode: string) {
     const grid = await this.prisma.grid.findUnique({
       where: { campusId_geocode: { campusId, geocode: geocode.toUpperCase() } },
     });

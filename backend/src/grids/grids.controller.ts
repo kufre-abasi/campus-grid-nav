@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { OrgRole } from '@prisma/client';
 import { IsInt, IsLatitude, IsLongitude, IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,7 +31,10 @@ class GridDto {
 @Controller('grids')
 @UseGuards(OrgGuard)
 export class GridsController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get()
   @RequireOrgRole(OrgRole.VIEWER)
@@ -38,13 +52,23 @@ export class GridsController {
     const grid = await this.prisma.grid.create({
       data: { ...dto, orgId, geocode },
     });
-    await this.audit.log({ orgId, action: 'grid.create', entity: 'Grid', entityId: grid.id, diff: grid });
+    await this.audit.log({
+      orgId,
+      action: 'grid.create',
+      entity: 'Grid',
+      entityId: grid.id,
+      diff: grid,
+    });
     return grid;
   }
 
   @Patch(':id')
   @RequireOrgRole(OrgRole.EDITOR)
-  async update(@CurrentOrgId() orgId: string, @Param('id') id: string, @Body() dto: Partial<GridDto>) {
+  async update(
+    @CurrentOrgId() orgId: string,
+    @Param('id') id: string,
+    @Body() dto: Partial<GridDto>,
+  ) {
     const existing = await this.prisma.grid.findFirst({ where: { id, orgId } });
     if (!existing) throw new NotFoundException();
     const updated = await this.prisma.grid.update({
@@ -77,8 +101,13 @@ export class GridsController {
     const existing = await this.prisma.grid.findFirst({ where: { id, orgId } });
     if (!existing) throw new NotFoundException();
     await this.prisma.grid.delete({ where: { id } });
-    await this.audit.log({ orgId, action: 'grid.delete', entity: 'Grid', entityId: id, diff: existing });
+    await this.audit.log({
+      orgId,
+      action: 'grid.delete',
+      entity: 'Grid',
+      entityId: id,
+      diff: existing,
+    });
     return { ok: true };
   }
 }
-

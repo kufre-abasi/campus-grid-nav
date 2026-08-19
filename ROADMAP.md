@@ -20,20 +20,20 @@ those with authenticated, persistent, multi-tenant APIs.
 
 ## 2. Tech Stack
 
-| Layer            | Choice                                         |
-| ---------------- | ---------------------------------------------- |
-| Runtime          | Node.js 20 LTS                                 |
-| Framework        | NestJS 10 (Express adapter)                    |
-| ORM              | Prisma (with `postgis` extension)              |
-| Database         | PostgreSQL 16 + PostGIS 3                      |
-| Cache / queues   | Redis 7 + BullMQ                               |
-| Routing engine   | Self-hosted OSRM (foot/bike/car profiles)      |
-| Auth             | JWT (access + refresh) via `@nestjs/jwt`       |
-| Validation       | `class-validator` + `class-transformer`        |
-| API docs         | `@nestjs/swagger` (OpenAPI 3)                  |
-| Observability    | pino logger, OpenTelemetry, Prometheus metrics |
-| Testing          | Jest (unit) + Supertest (e2e)                  |
-| CI/CD            | GitHub Actions → Docker → Fly.io / Railway / K8s |
+| Layer          | Choice                                           |
+| -------------- | ------------------------------------------------ |
+| Runtime        | Node.js 20 LTS                                   |
+| Framework      | NestJS 10 (Express adapter)                      |
+| ORM            | Prisma (with `postgis` extension)                |
+| Database       | PostgreSQL 16 + PostGIS 3                        |
+| Cache / queues | Redis 7 + BullMQ                                 |
+| Routing engine | Self-hosted OSRM (foot/bike/car profiles)        |
+| Auth           | JWT (access + refresh) via `@nestjs/jwt`         |
+| Validation     | `class-validator` + `class-transformer`          |
+| API docs       | `@nestjs/swagger` (OpenAPI 3)                    |
+| Observability  | pino logger, OpenTelemetry, Prometheus metrics   |
+| Testing        | Jest (unit) + Supertest (e2e)                    |
+| CI/CD          | GitHub Actions → Docker → Fly.io / Railway / K8s |
 
 ## 3. Domain Model
 
@@ -80,6 +80,7 @@ All endpoints prefixed `/api/v1`. JSON request/response. Errors follow
 RFC 7807 (`application/problem+json`).
 
 ### Auth
+
 - `POST /auth/register` — email + password
 - `POST /auth/login` — returns `{ accessToken, refreshToken }`
 - `POST /auth/refresh`
@@ -87,6 +88,7 @@ RFC 7807 (`application/problem+json`).
 - `GET  /auth/me`
 
 ### Campus & Geocoding (public read)
+
 - `GET  /campus/:id` — metadata
 - `GET  /campus/:id/grid` — full grid as GeoJSON FeatureCollection
 - `GET  /campus/:id/buildings?q=...&category=...` — forward geocoding
@@ -94,6 +96,7 @@ RFC 7807 (`application/problem+json`).
 - `GET  /campus/:id/grid/:geocode` — resolve `SQ42` → polygon + center
 
 ### Routing (authenticated)
+
 - `POST /routing/route`
   Body: `{ origin: [lat,lng], destinationBuildingId, profile: "foot"|"bike"|"car" }`
   Returns: `{ polyline, distanceM, durationS, steps[] }`
@@ -101,24 +104,26 @@ RFC 7807 (`application/problem+json`).
   write `Route` row asynchronously via BullMQ.
 
 ### Personal data (authenticated)
-- `GET    /history`             — paginated
+
+- `GET    /history` — paginated
 - `DELETE /history/:id`
-- `DELETE /history`             — clear all
+- `DELETE /history` — clear all
 - `GET    /saved-routes`
 - `POST   /saved-routes`
 - `DELETE /saved-routes/:id`
-- `POST   /reviews`             — `{ routeId, rating, comment }`
+- `POST   /reviews` — `{ routeId, rating, comment }`
 - `GET    /reviews/me`
 
 ### Admin / Editor (RolesGuard)
-- `POST   /buildings`           EDITOR+
-- `PATCH  /buildings/:id`       EDITOR+
-- `DELETE /buildings/:id`       ADMIN
-- `POST   /features`            EDITOR+ (point/line/polygon GeoJSON)
-- `PATCH  /features/:id`        EDITOR+
-- `DELETE /features/:id`        EDITOR+
-- `GET    /admin/analytics`     ADMIN — aggregated visits, top destinations, avg ratings
-- `GET    /admin/audit-log`     ADMIN
+
+- `POST   /buildings` EDITOR+
+- `PATCH  /buildings/:id` EDITOR+
+- `DELETE /buildings/:id` ADMIN
+- `POST   /features` EDITOR+ (point/line/polygon GeoJSON)
+- `PATCH  /features/:id` EDITOR+
+- `DELETE /features/:id` EDITOR+
+- `GET    /admin/analytics` ADMIN — aggregated visits, top destinations, avg ratings
+- `GET    /admin/audit-log` ADMIN
 
 ## 6. Cross-Cutting Concerns
 
@@ -154,31 +159,37 @@ backend. Minimum changes:
 ## 8. Delivery Phases
 
 ### Phase 1 — Foundations (week 1-2)
+
 - Nest scaffolding, Prisma + Postgres + PostGIS in Docker Compose
 - Auth module (register / login / refresh / RBAC)
 - CI: lint, typecheck, unit tests, Docker build
 
 ### Phase 2 — Spatial Core (week 3-4)
+
 - Campus/Grid/Building entities, seed migration from current
   `src/lib/campus-data.ts` mock
 - Forward + reverse geocoding endpoints
 - Swagger docs published at `/docs`
 
 ### Phase 3 — Routing (week 5)
+
 - Self-host OSRM (Docker) with foot/bike/car profiles
 - `/routing/route` with step humanization (port `humanizeStep` from frontend)
 - Redis cache + persisted `Route` rows
 
 ### Phase 4 — User Data (week 6)
+
 - History, Saved Routes, Reviews endpoints
 - Frontend cut-over from localStorage
 
 ### Phase 5 — Admin & GIS Editing (week 7)
+
 - Features module (GeoJSON in/out)
 - Audit log
 - Admin analytics endpoint + simple dashboard route
 
 ### Phase 6 — Hardening (week 8)
+
 - Rate limiting, helmet, error normalization
 - e2e test suite (Supertest)
 - Observability: pino → Loki, Prometheus metrics, Grafana dashboard

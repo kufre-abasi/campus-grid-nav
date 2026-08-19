@@ -149,7 +149,13 @@ export function planGridExtension(existing: ExistingCell[], spec: GridSpec) {
     }
   }
 
-  return { cells, inserts, updates, orphans: pool, unchanged: cells.length - inserts.length - updates.length };
+  return {
+    cells,
+    inserts,
+    updates,
+    orphans: pool,
+    unchanged: cells.length - inserts.length - updates.length,
+  };
 }
 
 /** CSV of generated cells (geocode, row, col, centre, corner bounds). */
@@ -180,10 +186,24 @@ export function cellsToGeoJson(cells: GridCell[], campusName = "campus") {
       const [[s, w], [n, e]] = c.bounds;
       return {
         type: "Feature",
-        properties: { geocode: c.geocode, row: c.row, col: c.col, centerLat: c.centerLat, centerLng: c.centerLng },
+        properties: {
+          geocode: c.geocode,
+          row: c.row,
+          col: c.col,
+          centerLat: c.centerLat,
+          centerLng: c.centerLng,
+        },
         geometry: {
           type: "Polygon",
-          coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]],
+          coordinates: [
+            [
+              [w, s],
+              [e, s],
+              [e, n],
+              [w, n],
+              [w, s],
+            ],
+          ],
         },
       };
     }),

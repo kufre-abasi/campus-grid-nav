@@ -31,11 +31,19 @@ class BuildingDto {
 @Controller('buildings')
 @UseGuards(OrgGuard)
 export class BuildingsController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get()
   @RequireOrgRole(OrgRole.VIEWER)
-  list(@CurrentOrgId() orgId: string, @Query('q') q?: string, @Query('category') category?: string, @Query('campusId') campusId?: string) {
+  list(
+    @CurrentOrgId() orgId: string,
+    @Query('q') q?: string,
+    @Query('category') category?: string,
+    @Query('campusId') campusId?: string,
+  ) {
     return this.prisma.building.findMany({
       where: {
         orgId,
@@ -60,17 +68,33 @@ export class BuildingsController {
   @RequireOrgRole(OrgRole.EDITOR)
   async create(@CurrentOrgId() orgId: string, @Body() dto: BuildingDto) {
     const b = await this.prisma.building.create({ data: { ...dto, orgId } });
-    await this.audit.log({ orgId, action: 'building.create', entity: 'Building', entityId: b.id, diff: b });
+    await this.audit.log({
+      orgId,
+      action: 'building.create',
+      entity: 'Building',
+      entityId: b.id,
+      diff: b,
+    });
     return b;
   }
 
   @Patch(':id')
   @RequireOrgRole(OrgRole.EDITOR)
-  async update(@CurrentOrgId() orgId: string, @Param('id') id: string, @Body() dto: Partial<BuildingDto>) {
+  async update(
+    @CurrentOrgId() orgId: string,
+    @Param('id') id: string,
+    @Body() dto: Partial<BuildingDto>,
+  ) {
     const existing = await this.prisma.building.findFirst({ where: { id, orgId } });
     if (!existing) throw new NotFoundException();
     const b = await this.prisma.building.update({ where: { id }, data: dto });
-    await this.audit.log({ orgId, action: 'building.update', entity: 'Building', entityId: id, diff: { before: existing, after: b } });
+    await this.audit.log({
+      orgId,
+      action: 'building.update',
+      entity: 'Building',
+      entityId: id,
+      diff: { before: existing, after: b },
+    });
     return b;
   }
 

@@ -29,7 +29,10 @@ class FeatureDto {
 @Controller('features')
 @UseGuards(OrgGuard)
 export class FeaturesController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get()
   @RequireOrgRole(OrgRole.VIEWER)
@@ -47,19 +50,40 @@ export class FeaturesController {
 
   @Post()
   @RequireOrgRole(OrgRole.EDITOR)
-  async create(@CurrentOrgId() orgId: string, @CurrentUser() user: AuthUser, @Body() dto: FeatureDto) {
+  async create(
+    @CurrentOrgId() orgId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: FeatureDto,
+  ) {
     const f = await this.prisma.feature.create({ data: { ...dto, orgId, createdBy: user.id } });
-    await this.audit.log({ orgId, userId: user.id, action: 'feature.create', entity: 'Feature', entityId: f.id, diff: f });
+    await this.audit.log({
+      orgId,
+      userId: user.id,
+      action: 'feature.create',
+      entity: 'Feature',
+      entityId: f.id,
+      diff: f,
+    });
     return f;
   }
 
   @Patch(':id')
   @RequireOrgRole(OrgRole.EDITOR)
-  async update(@CurrentOrgId() orgId: string, @Param('id') id: string, @Body() dto: Partial<FeatureDto>) {
+  async update(
+    @CurrentOrgId() orgId: string,
+    @Param('id') id: string,
+    @Body() dto: Partial<FeatureDto>,
+  ) {
     const existing = await this.prisma.feature.findFirst({ where: { id, orgId } });
     if (!existing) throw new NotFoundException();
     const f = await this.prisma.feature.update({ where: { id }, data: dto });
-    await this.audit.log({ orgId, action: 'feature.update', entity: 'Feature', entityId: id, diff: { before: existing, after: f } });
+    await this.audit.log({
+      orgId,
+      action: 'feature.update',
+      entity: 'Feature',
+      entityId: id,
+      diff: { before: existing, after: f },
+    });
     return f;
   }
 

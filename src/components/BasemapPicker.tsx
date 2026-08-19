@@ -11,7 +11,12 @@ interface Props {
 }
 
 /** Shared map layer switcher used by every map surface (public + admin). */
-export default function BasemapPicker({ value, onChange, floating = false, className = "" }: Props) {
+export default function BasemapPicker({
+  value,
+  onChange,
+  floating = false,
+  className = "",
+}: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -33,7 +38,10 @@ export default function BasemapPicker({ value, onChange, floating = false, class
     >
       <button
         type="button"
-        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
         className="inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-card/90 px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur-xl transition hover:bg-card"
         title="Map layers"
         aria-label="Map layers"
@@ -49,7 +57,11 @@ export default function BasemapPicker({ value, onChange, floating = false, class
             <button
               key={b.id}
               type="button"
-              onClick={(e) => { e.stopPropagation(); onChange(b.id); setOpen(false); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange(b.id);
+                setOpen(false);
+              }}
               className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition hover:bg-muted ${
                 b.id === value ? "font-semibold text-foreground" : "text-muted-foreground"
               }`}

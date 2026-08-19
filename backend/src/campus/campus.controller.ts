@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { OrgRole } from '@prisma/client';
 import { IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -19,7 +29,10 @@ class CampusDto {
 @Controller('campus')
 @UseGuards(OrgGuard)
 export class CampusController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get()
   @RequireOrgRole(OrgRole.VIEWER)
@@ -31,7 +44,13 @@ export class CampusController {
   @RequireOrgRole(OrgRole.ADMIN)
   async create(@CurrentOrgId() orgId: string, @Body() dto: CampusDto) {
     const c = await this.prisma.campus.create({ data: { ...dto, orgId } });
-    await this.audit.log({ orgId, action: 'campus.create', entity: 'Campus', entityId: c.id, diff: c });
+    await this.audit.log({
+      orgId,
+      action: 'campus.create',
+      entity: 'Campus',
+      entityId: c.id,
+      diff: c,
+    });
     return c;
   }
 
@@ -45,11 +64,21 @@ export class CampusController {
 
   @Patch(':id')
   @RequireOrgRole(OrgRole.ADMIN)
-  async update(@CurrentOrgId() orgId: string, @Param('id') id: string, @Body() dto: Partial<CampusDto>) {
+  async update(
+    @CurrentOrgId() orgId: string,
+    @Param('id') id: string,
+    @Body() dto: Partial<CampusDto>,
+  ) {
     const existing = await this.prisma.campus.findFirst({ where: { id, orgId } });
     if (!existing) throw new NotFoundException();
     const c = await this.prisma.campus.update({ where: { id }, data: dto });
-    await this.audit.log({ orgId, action: 'campus.update', entity: 'Campus', entityId: id, diff: { before: existing, after: c } });
+    await this.audit.log({
+      orgId,
+      action: 'campus.update',
+      entity: 'Campus',
+      entityId: id,
+      diff: { before: existing, after: c },
+    });
     return c;
   }
 

@@ -1,14 +1,21 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
 import { OrgRole } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
 function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40) || 'org';
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'org'
+  );
 }
 
 @Injectable()
@@ -43,7 +50,9 @@ export class OrgsService {
   }
 
   async ensureMember(orgId: string, userId: string, minRole: OrgRole = OrgRole.VIEWER) {
-    const m = await this.prisma.membership.findUnique({ where: { orgId_userId: { orgId, userId } } });
+    const m = await this.prisma.membership.findUnique({
+      where: { orgId_userId: { orgId, userId } },
+    });
     if (!m) throw new ForbiddenException('Not a member of this organization');
     const rank = { VIEWER: 0, EDITOR: 1, ADMIN: 2, OWNER: 3 } as const;
     if (rank[m.role] < rank[minRole]) throw new ForbiddenException('Insufficient org role');
@@ -100,7 +109,9 @@ export class OrgsService {
   }
 
   async setRole(orgId: string, targetUserId: string, role: OrgRole) {
-    const m = await this.prisma.membership.findUnique({ where: { orgId_userId: { orgId, userId: targetUserId } } });
+    const m = await this.prisma.membership.findUnique({
+      where: { orgId_userId: { orgId, userId: targetUserId } },
+    });
     if (!m) throw new NotFoundException('Member not found');
     // Prevent demoting the last OWNER
     if (m.role === OrgRole.OWNER && role !== OrgRole.OWNER) {
@@ -114,25 +125,36 @@ export class OrgsService {
   }
 
   async removeMember(orgId: string, targetUserId: string) {
-    const m = await this.prisma.membership.findUnique({ where: { orgId_userId: { orgId, userId: targetUserId } } });
+    const m = await this.prisma.membership.findUnique({
+      where: { orgId_userId: { orgId, userId: targetUserId } },
+    });
     if (!m) throw new NotFoundException('Member not found');
     if (m.role === OrgRole.OWNER) {
       const owners = await this.prisma.membership.count({ where: { orgId, role: OrgRole.OWNER } });
       if (owners <= 1) throw new BadRequestException('Cannot remove the last owner');
     }
-    return this.prisma.membership.delete({ where: { orgId_userId: { orgId, userId: targetUserId } } });
+    return this.prisma.membership.delete({
+      where: { orgId_userId: { orgId, userId: targetUserId } },
+    });
   }
 
   stats(orgId: string) {
-    return this.prisma.$transaction([
-      this.prisma.campus.count({ where: { orgId } }),
-      this.prisma.building.count({ where: { orgId } }),
-      this.prisma.feature.count({ where: { orgId } }),
-      this.prisma.grid.count({ where: { orgId } }),
-      this.prisma.membership.count({ where: { orgId } }),
-      this.prisma.importJob.count({ where: { orgId } }),
-    ]).then(([campuses, buildings, features, grids, members, imports]) => ({
-      campuses, buildings, features, grids, members, imports,
-    }));
+    return this.prisma
+      .$transaction([
+        this.prisma.campus.count({ where: { orgId } }),
+        this.prisma.building.count({ where: { orgId } }),
+        this.prisma.feature.count({ where: { orgId } }),
+        this.prisma.grid.count({ where: { orgId } }),
+        this.prisma.membership.count({ where: { orgId } }),
+        this.prisma.importJob.count({ where: { orgId } }),
+      ])
+      .then(([campuses, buildings, features, grids, members, imports]) => ({
+        campuses,
+        buildings,
+        features,
+        grids,
+        members,
+        imports,
+      }));
   }
 }

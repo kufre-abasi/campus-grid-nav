@@ -71,12 +71,13 @@ export const ensureWorkspace = createServerFn({ method: "POST" })
         .select("id")
         .single();
       if (error) throw new Error(error.message);
-      await supabaseAdmin
-        .from("memberships")
-        .insert({ orgId: org.id, userId, role: "OWNER" });
-      await supabaseAdmin
-        .from("campuses")
-        .insert({ orgId: org.id, name: "University of Uyo — Main Campus", centerLat: 5.040782, centerLng: 7.976847 });
+      await supabaseAdmin.from("memberships").insert({ orgId: org.id, userId, role: "OWNER" });
+      await supabaseAdmin.from("campuses").insert({
+        orgId: org.id,
+        name: "University of Uyo — Main Campus",
+        centerLat: 5.040782,
+        centerLng: 7.976847,
+      });
       return { orgId: org.id, created: true };
     }
 
@@ -102,8 +103,7 @@ export const inviteMember = createServerFn({ method: "POST" })
       .eq("orgId", data.orgId)
       .eq("userId", context.userId)
       .maybeSingle();
-    const allowed =
-      membership?.role === "ADMIN" || membership?.role === "OWNER";
+    const allowed = membership?.role === "ADMIN" || membership?.role === "OWNER";
     if (!allowed) throw new Error("Forbidden: admin role required");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -222,7 +222,12 @@ export const seedDemoAccounts = createServerFn({ method: "POST" }).handler(async
   if (!campus) {
     const { data: newCampus } = await supabaseAdmin
       .from("campuses")
-      .insert({ orgId, name: "University of Uyo — Main Campus", centerLat: 5.040782, centerLng: 7.976847 })
+      .insert({
+        orgId,
+        name: "University of Uyo — Main Campus",
+        centerLat: 5.040782,
+        centerLng: 7.976847,
+      })
       .select("id")
       .single();
 
@@ -243,10 +248,38 @@ export const seedDemoAccounts = createServerFn({ method: "POST" }).handler(async
       }
       await supabaseAdmin.from("grids").insert(grids);
       await supabaseAdmin.from("buildings").insert([
-        { orgId, campusId: newCampus.id, name: "Central Administrative Block", category: "administration", lat: 5.040782, lng: 7.976847 },
-        { orgId, campusId: newCampus.id, name: "Main Library", category: "academic", lat: 5.04123, lng: 7.97730 },
-        { orgId, campusId: newCampus.id, name: "Faculty of Engineering", category: "academic", lat: 5.04010, lng: 7.97640 },
-        { orgId, campusId: newCampus.id, name: "Student Centre", category: "amenity", lat: 5.04150, lng: 7.97600 },
+        {
+          orgId,
+          campusId: newCampus.id,
+          name: "Central Administrative Block",
+          category: "administration",
+          lat: 5.040782,
+          lng: 7.976847,
+        },
+        {
+          orgId,
+          campusId: newCampus.id,
+          name: "Main Library",
+          category: "academic",
+          lat: 5.04123,
+          lng: 7.9773,
+        },
+        {
+          orgId,
+          campusId: newCampus.id,
+          name: "Faculty of Engineering",
+          category: "academic",
+          lat: 5.0401,
+          lng: 7.9764,
+        },
+        {
+          orgId,
+          campusId: newCampus.id,
+          name: "Student Centre",
+          category: "amenity",
+          lat: 5.0415,
+          lng: 7.976,
+        },
       ]);
     }
   }

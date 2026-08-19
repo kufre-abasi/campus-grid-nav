@@ -5,11 +5,30 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetTrigger,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { GRID_SIZE_M, type Building, type Grid } from "@/lib/campus-data";
 import { usePublishedCampus } from "@/lib/published-campus";
@@ -18,9 +37,31 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useTheme } from "@/lib/theme";
 import { useAdmin } from "@/lib/admin";
 import {
-  MapPin, Navigation, Search, Pencil, Crosshair, Grid3x3, Trash2, History, Clock,
-  Route as RouteIcon, Loader2, X, Sun, Moon, Shield, Star, Bookmark, ChevronRight,
-  ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpLeft, CornerUpRight, Flag, ListChecks,
+  MapPin,
+  Navigation,
+  Search,
+  Pencil,
+  Crosshair,
+  Grid3x3,
+  Trash2,
+  History,
+  Clock,
+  Route as RouteIcon,
+  Loader2,
+  X,
+  Sun,
+  Moon,
+  Shield,
+  Star,
+  Bookmark,
+  ChevronRight,
+  ArrowUp,
+  ArrowUpRight,
+  ArrowUpLeft,
+  CornerUpLeft,
+  CornerUpRight,
+  Flag,
+  ListChecks,
 } from "lucide-react";
 
 import BasemapPicker from "@/components/BasemapPicker";
@@ -32,7 +73,10 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "GeoGrid Campus — Smart Grid Navigation" },
-      { name: "description", content: "Grid based geocoding, turn-by-turn navigation, and GIS editing for campus." },
+      {
+        name: "description",
+        content: "Grid based geocoding, turn-by-turn navigation, and GIS editing for campus.",
+      },
     ],
   }),
   component: Index,
@@ -68,18 +112,31 @@ function fmtDistance(m: number) {
 /* ---------------- types ---------------- */
 
 interface HistoryEntry {
-  id: string; name: string; category: string;
-  lat: number; lng: number; geocode?: string; ts: number;
+  id: string;
+  name: string;
+  category: string;
+  lat: number;
+  lng: number;
+  geocode?: string;
+  ts: number;
 }
 
 interface SavedRoute {
-  id: string; name: string; destId: string; destName: string;
-  profile: RouteProfile; ts: number;
+  id: string;
+  name: string;
+  destId: string;
+  destName: string;
+  profile: RouteProfile;
+  ts: number;
 }
 
 interface Review {
-  id: string; destId: string; destName: string;
-  rating: number; comment: string; ts: number;
+  id: string;
+  destId: string;
+  destName: string;
+  rating: number;
+  comment: string;
+  ts: number;
 }
 
 type RouteProfile = "foot" | "bike" | "car";
@@ -88,7 +145,15 @@ interface Step {
   instruction: string;
   distance: number;
   duration: number;
-  icon: "straight" | "left" | "right" | "slight-left" | "slight-right" | "uturn" | "arrive" | "depart";
+  icon:
+    | "straight"
+    | "left"
+    | "right"
+    | "slight-left"
+    | "slight-right"
+    | "uturn"
+    | "arrive"
+    | "depart";
 }
 
 interface RouteInfo {
@@ -140,7 +205,11 @@ function humanizeStep(step: any): Step {
   };
 }
 
-async function fetchRoute(from: [number, number], to: [number, number], profile: RouteProfile): Promise<RouteInfo> {
+async function fetchRoute(
+  from: [number, number],
+  to: [number, number],
+  profile: RouteProfile,
+): Promise<RouteInfo> {
   try {
     const url = `https://router.project-osrm.org/route/v1/${profile}/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson&steps=true`;
     const res = await fetch(url);
@@ -148,7 +217,10 @@ async function fetchRoute(from: [number, number], to: [number, number], profile:
     const data = await res.json();
     const r = data.routes?.[0];
     if (!r) throw new Error("no route");
-    const coords: [number, number][] = r.geometry.coordinates.map((c: [number, number]) => [c[1], c[0]]);
+    const coords: [number, number][] = r.geometry.coordinates.map((c: [number, number]) => [
+      c[1],
+      c[0],
+    ]);
     const steps: Step[] = (r.legs?.[0]?.steps ?? []).map(humanizeStep);
     return { coords, distance: r.distance, duration: r.duration, steps, source: "osrm", profile };
   } catch {
@@ -159,7 +231,12 @@ async function fetchRoute(from: [number, number], to: [number, number], profile:
       distance,
       duration: distance / speed,
       steps: [
-        { instruction: "Head toward destination", distance, duration: distance / speed, icon: "depart" },
+        {
+          instruction: "Head toward destination",
+          distance,
+          duration: distance / speed,
+          icon: "depart",
+        },
         { instruction: "Arrive at destination", distance: 0, duration: 0, icon: "arrive" },
       ],
       source: "fallback",
@@ -171,14 +248,22 @@ async function fetchRoute(from: [number, number], to: [number, number], profile:
 function StepIcon({ icon }: { icon: Step["icon"] }) {
   const cls = "h-4 w-4";
   switch (icon) {
-    case "left": return <CornerUpLeft className={cls} />;
-    case "right": return <CornerUpRight className={cls} />;
-    case "slight-left": return <ArrowUpLeft className={cls} />;
-    case "slight-right": return <ArrowUpRight className={cls} />;
-    case "uturn": return <CornerUpLeft className={cls} />;
-    case "arrive": return <Flag className={cls} />;
-    case "depart": return <Navigation className={cls} />;
-    default: return <ArrowUp className={cls} />;
+    case "left":
+      return <CornerUpLeft className={cls} />;
+    case "right":
+      return <CornerUpRight className={cls} />;
+    case "slight-left":
+      return <ArrowUpLeft className={cls} />;
+    case "slight-right":
+      return <ArrowUpRight className={cls} />;
+    case "uturn":
+      return <CornerUpLeft className={cls} />;
+    case "arrive":
+      return <Flag className={cls} />;
+    case "depart":
+      return <Navigation className={cls} />;
+    default:
+      return <ArrowUp className={cls} />;
   }
 }
 
@@ -198,8 +283,10 @@ function Index() {
   const findGridByCoord = (lat: number, lng: number): Grid | null =>
     GRIDS.find(
       (g) =>
-        lat >= g.bounds[0][0] && lat <= g.bounds[1][0] &&
-        lng >= g.bounds[0][1] && lng <= g.bounds[1][1],
+        lat >= g.bounds[0][0] &&
+        lat <= g.bounds[1][0] &&
+        lng >= g.bounds[0][1] &&
+        lng <= g.bounds[1][1],
     ) ?? null;
 
   const [showGrid, setShowGrid] = useState(false);
@@ -231,22 +318,25 @@ function Index() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [showSteps, setShowSteps] = useState(false);
-  const [tappedPin, setTappedPin] = useState<{ lat: number; lng: number; geocode?: string } | null>(null);
-
+  const [tappedPin, setTappedPin] = useState<{ lat: number; lng: number; geocode?: string } | null>(
+    null,
+  );
 
   // Load persisted
   useEffect(() => {
     try {
-      const h = localStorage.getItem(HISTORY_KEY); if (h) setHistory(JSON.parse(h));
-      const s = localStorage.getItem(SAVED_KEY); if (s) setSaved(JSON.parse(s));
-      const r = localStorage.getItem(REVIEWS_KEY); if (r) setReviews(JSON.parse(r));
+      const h = localStorage.getItem(HISTORY_KEY);
+      if (h) setHistory(JSON.parse(h));
+      const s = localStorage.getItem(SAVED_KEY);
+      if (s) setSaved(JSON.parse(s));
+      const r = localStorage.getItem(REVIEWS_KEY);
+      if (r) setReviews(JSON.parse(r));
     } catch {}
   }, []);
 
   // Auto-request location on first load
   useEffect(() => {
     detectLocation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Live ETA tick
@@ -257,25 +347,30 @@ function Index() {
   }, [tripStart]);
 
   function persist<T>(key: string, value: T) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
   }
 
   function pushHistory(entry: Omit<HistoryEntry, "ts">) {
-    setHistory(prev => {
-      const filtered = prev.filter(e => e.id !== entry.id);
+    setHistory((prev) => {
+      const filtered = prev.filter((e) => e.id !== entry.id);
       const next = [{ ...entry, ts: Date.now() }, ...filtered].slice(0, 30);
       persist(HISTORY_KEY, next);
       return next;
     });
   }
   function removeHistory(id: string, ts: number) {
-    setHistory(prev => {
-      const next = prev.filter(e => !(e.id === id && e.ts === ts));
+    setHistory((prev) => {
+      const next = prev.filter((e) => !(e.id === id && e.ts === ts));
       persist(HISTORY_KEY, next);
       return next;
     });
   }
-  function clearHistory() { setHistory([]); persist(HISTORY_KEY, []); }
+  function clearHistory() {
+    setHistory([]);
+    persist(HISTORY_KEY, []);
+  }
 
   function saveCurrentRoute() {
     if (!destination || !routeInfo) return;
@@ -287,15 +382,15 @@ function Index() {
       profile,
       ts: Date.now(),
     };
-    setSaved(prev => {
+    setSaved((prev) => {
       const next = [entry, ...prev].slice(0, 30);
       persist(SAVED_KEY, next);
       return next;
     });
   }
   function removeSaved(id: string) {
-    setSaved(prev => {
-      const next = prev.filter(s => s.id !== id);
+    setSaved((prev) => {
+      const next = prev.filter((s) => s.id !== id);
       persist(SAVED_KEY, next);
       return next;
     });
@@ -311,7 +406,7 @@ function Index() {
       comment: reviewComment.trim(),
       ts: Date.now(),
     };
-    setReviews(prev => {
+    setReviews((prev) => {
       const next = [entry, ...prev].slice(0, 100);
       persist(REVIEWS_KEY, next);
       return next;
@@ -324,13 +419,13 @@ function Index() {
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    const b = BUILDINGS.filter(x =>
-      x.name.toLowerCase().includes(q) || x.category.toLowerCase().includes(q),
+    const b = BUILDINGS.filter(
+      (x) => x.name.toLowerCase().includes(q) || x.category.toLowerCase().includes(q),
     ).slice(0, 6);
-    const g = GRIDS.filter(x => x.geocode.toLowerCase() === q).slice(0, 3);
+    const g = GRIDS.filter((x) => x.geocode.toLowerCase() === q).slice(0, 3);
     return [
-      ...b.map(x => ({ kind: "building" as const, item: x })),
-      ...g.map(x => ({ kind: "grid" as const, item: x })),
+      ...b.map((x) => ({ kind: "building" as const, item: x })),
+      ...g.map((x) => ({ kind: "grid" as const, item: x })),
     ];
   }, [query]);
 
@@ -349,7 +444,9 @@ function Index() {
           resolve(loc);
         },
         () => {
-          setGeoError("Location permission denied or unavailable. Tap the map to drop a start pin, or enable location.");
+          setGeoError(
+            "Location permission denied or unavailable. Tap the map to drop a start pin, or enable location.",
+          );
           resolve(null);
         },
         { enableHighAccuracy: true, timeout: 8000 },
@@ -359,7 +456,7 @@ function Index() {
 
   async function navigateTo(b: Building, prof: RouteProfile = profile) {
     setSelectedBuilding(b);
-    setSelectedGrid(GRIDS.find(g => g.id === b.gridId) ?? null);
+    setSelectedGrid(GRIDS.find((g) => g.id === b.gridId) ?? null);
     setDestination(b);
     setProfile(prof);
     let origin = userLocation;
@@ -375,9 +472,12 @@ function Index() {
     setRouteLoading(false);
     setTripStart(Date.now());
     pushHistory({
-      id: b.id, name: b.name, category: b.category,
-      lat: b.lat, lng: b.lng,
-      geocode: GRIDS.find(g => g.id === b.gridId)?.geocode,
+      id: b.id,
+      name: b.name,
+      category: b.category,
+      lat: b.lat,
+      lng: b.lng,
+      geocode: GRIDS.find((g) => g.id === b.gridId)?.geocode,
     });
     if (isMobile) setMobilePanel(false);
   }
@@ -388,7 +488,8 @@ function Index() {
       id: `pin-${Date.now()}`,
       name: grid ? `Pin in ${grid.geocode}` : `Pin ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
       category: grid ? "Custom pin" : "Off-grid pin",
-      lat, lng,
+      lat,
+      lng,
       gridId: grid?.id ?? "",
     };
     await navigateTo(pseudo, prof);
@@ -419,9 +520,6 @@ function Index() {
     setTappedPin({ lat, lng, geocode: grid?.geocode });
   }
 
-
-
-
   function saveFeature() {
     if (pendingDraw.length === 0 || drawMode === "none") return;
     const f: DrawnFeature = {
@@ -431,7 +529,7 @@ function Index() {
       category: featureCategory,
       coords: pendingDraw,
     };
-    setDrawnFeatures(prev => [...prev, f]);
+    setDrawnFeatures((prev) => [...prev, f]);
     setPendingDraw([]);
     setFeatureName("");
     setDrawMode("none");
@@ -440,8 +538,8 @@ function Index() {
   // ETA
   const elapsed = tripStart ? (now - tripStart) / 1000 : 0;
   const remaining = routeInfo ? Math.max(0, routeInfo.duration - elapsed) : 0;
-  const progress = routeInfo && routeInfo.duration > 0
-    ? Math.min(100, (elapsed / routeInfo.duration) * 100) : 0;
+  const progress =
+    routeInfo && routeInfo.duration > 0 ? Math.min(100, (elapsed / routeInfo.duration) * 100) : 0;
   const arrival = routeInfo ? new Date(Date.now() + remaining * 1000) : null;
 
   /* ---------------- panels ---------------- */
@@ -449,15 +547,25 @@ function Index() {
   const Panel = (
     <Tabs defaultValue="search" className="w-full">
       <TabsList className="m-3 grid grid-cols-4 bg-secondary/60">
-        <TabsTrigger value="search"><Search className="h-4 w-4" /></TabsTrigger>
-        <TabsTrigger value="nav"><Navigation className="h-4 w-4" /></TabsTrigger>
-        <TabsTrigger value="history"><History className="h-4 w-4" /></TabsTrigger>
-        <TabsTrigger value="reverse"><Crosshair className="h-4 w-4" /></TabsTrigger>
+        <TabsTrigger value="search">
+          <Search className="h-4 w-4" />
+        </TabsTrigger>
+        <TabsTrigger value="nav">
+          <Navigation className="h-4 w-4" />
+        </TabsTrigger>
+        <TabsTrigger value="history">
+          <History className="h-4 w-4" />
+        </TabsTrigger>
+        <TabsTrigger value="reverse">
+          <Crosshair className="h-4 w-4" />
+        </TabsTrigger>
       </TabsList>
 
       {/* Search */}
       <TabsContent value="search" className="space-y-3 px-3 pb-4">
-        <Label className="text-xs uppercase tracking-wider text-muted-foreground">Forward Geocoding</Label>
+        <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+          Forward Geocoding
+        </Label>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -468,19 +576,23 @@ function Index() {
           />
         </div>
         <div className="space-y-2">
-          {results.length === 0 && query && <p className="text-xs text-muted-foreground">No matches.</p>}
+          {results.length === 0 && query && (
+            <p className="text-xs text-muted-foreground">No matches.</p>
+          )}
           {results.map((r, i) => (
-            <Card key={i}
+            <Card
+              key={i}
               className="group cursor-pointer border-border/60 bg-card/70 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
               onClick={() => {
                 if (r.kind === "building") {
                   setSelectedBuilding(r.item);
-                  setSelectedGrid(GRIDS.find(g => g.id === r.item.gridId) ?? null);
+                  setSelectedGrid(GRIDS.find((g) => g.id === r.item.gridId) ?? null);
                 } else {
                   setSelectedGrid(r.item);
                   setSelectedBuilding(null);
                 }
-              }}>
+              }}
+            >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium">
@@ -488,7 +600,7 @@ function Index() {
                   </div>
                   <div className="truncate text-xs text-muted-foreground">
                     {r.kind === "building"
-                      ? `${r.item.category} · ${GRIDS.find(g => g.id === r.item.gridId)?.geocode}`
+                      ? `${r.item.category} · ${GRIDS.find((g) => g.id === r.item.gridId)?.geocode}`
                       : `Cell row ${r.item.row + 1}, col ${r.item.col + 1}`}
                   </div>
                 </div>
@@ -500,17 +612,27 @@ function Index() {
 
         {(selectedBuilding || selectedGrid) && (
           <Card className="space-y-1 border-border/60 bg-card/70 p-3">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Selected</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Selected
+            </div>
             {selectedBuilding && (
-              <div className="text-sm">{selectedBuilding.name} <span className="text-muted-foreground">· {selectedBuilding.category}</span></div>
+              <div className="text-sm">
+                {selectedBuilding.name}{" "}
+                <span className="text-muted-foreground">· {selectedBuilding.category}</span>
+              </div>
             )}
             {selectedGrid && (
               <div className="text-xs text-muted-foreground">
-                {selectedGrid.geocode} · {selectedGrid.centerLat.toFixed(5)}, {selectedGrid.centerLng.toFixed(5)}
+                {selectedGrid.geocode} · {selectedGrid.centerLat.toFixed(5)},{" "}
+                {selectedGrid.centerLng.toFixed(5)}
               </div>
             )}
             {selectedBuilding && (
-              <Button size="sm" className="mt-2 w-full" onClick={() => navigateTo(selectedBuilding)}>
+              <Button
+                size="sm"
+                className="mt-2 w-full"
+                onClick={() => navigateTo(selectedBuilding)}
+              >
                 <Navigation className="h-4 w-4" /> Navigate here
               </Button>
             )}
@@ -520,40 +642,61 @@ function Index() {
 
       {/* Nav */}
       <TabsContent value="nav" className="space-y-3 px-3 pb-4">
-        <Label className="text-xs uppercase tracking-wider text-muted-foreground">Route preferences</Label>
+        <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+          Route preferences
+        </Label>
         <div className="grid grid-cols-3 gap-2">
-          {(["foot", "bike", "car"] as RouteProfile[]).map(p => (
-            <Button key={p} size="sm" variant={profile === p ? "default" : "outline"}
+          {(["foot", "bike", "car"] as RouteProfile[]).map((p) => (
+            <Button
+              key={p}
+              size="sm"
+              variant={profile === p ? "default" : "outline"}
               className="capitalize"
               onClick={() => {
                 setProfile(p);
                 if (destination) navigateTo(destination, p);
-              }}>
+              }}
+            >
               {p === "foot" ? "Walk" : p === "bike" ? "Bike" : "Drive"}
             </Button>
           ))}
         </div>
 
-        <Button onClick={detectLocation} variant="outline" className="w-full border-border/60 bg-secondary/40">
-          <Crosshair className="h-4 w-4" /> {userLocation ? "Refresh location" : "Detect my location"}
+        <Button
+          onClick={detectLocation}
+          variant="outline"
+          className="w-full border-border/60 bg-secondary/40"
+        >
+          <Crosshair className="h-4 w-4" />{" "}
+          {userLocation ? "Refresh location" : "Detect my location"}
         </Button>
         {geoError && <p className="text-xs text-destructive">{geoError}</p>}
         {userLocation && (
           <p className="text-xs text-muted-foreground">
             Origin: {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)} ·{" "}
-            <span className="text-foreground/80">{findGridByCoord(userLocation[0], userLocation[1])?.geocode ?? "outside grid"}</span>
+            <span className="text-foreground/80">
+              {findGridByCoord(userLocation[0], userLocation[1])?.geocode ?? "outside grid"}
+            </span>
           </p>
         )}
 
-        <Label className="pt-2 text-xs uppercase tracking-wider text-muted-foreground">Destination</Label>
-        <Select onValueChange={(v) => {
-          const b = BUILDINGS.find(x => x.id === v);
-          if (b) navigateTo(b);
-        }}>
-          <SelectTrigger className="bg-secondary/40 border-border/60"><SelectValue placeholder="Choose destination" /></SelectTrigger>
+        <Label className="pt-2 text-xs uppercase tracking-wider text-muted-foreground">
+          Destination
+        </Label>
+        <Select
+          onValueChange={(v) => {
+            const b = BUILDINGS.find((x) => x.id === v);
+            if (b) navigateTo(b);
+          }}
+        >
+          <SelectTrigger className="bg-secondary/40 border-border/60">
+            <SelectValue placeholder="Choose destination" />
+          </SelectTrigger>
           <SelectContent className="z-[2200]">
-            {BUILDINGS.map(b => (
-              <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+            {BUILDINGS.map((b) => (
+              <SelectItem key={b.id} value={b.id}>
+                {b.name}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -568,7 +711,9 @@ function Index() {
           <Card className="space-y-3 overflow-hidden border-border/60 bg-gradient-to-br from-card/90 to-secondary/40 p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">En route to</div>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  En route to
+                </div>
                 <div className="truncate text-sm font-semibold">{destination.name}</div>
               </div>
               <Button size="icon" variant="ghost" className="h-7 w-7" onClick={clearRoute}>
@@ -577,24 +722,53 @@ function Index() {
             </div>
 
             <div className="grid grid-cols-3 gap-2">
-              <Stat icon={<Clock className="h-3.5 w-3.5" />} value={fmtDuration(remaining)} label="remaining" />
-              <Stat icon={<RouteIcon className="h-3.5 w-3.5" />} value={fmtDistance(routeInfo.distance)} label="distance" />
-              <Stat icon={<Navigation className="h-3.5 w-3.5" />} value={arrival ? arrival.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "--:--"} label="arrival" />
+              <Stat
+                icon={<Clock className="h-3.5 w-3.5" />}
+                value={fmtDuration(remaining)}
+                label="remaining"
+              />
+              <Stat
+                icon={<RouteIcon className="h-3.5 w-3.5" />}
+                value={fmtDistance(routeInfo.distance)}
+                label="distance"
+              />
+              <Stat
+                icon={<Navigation className="h-3.5 w-3.5" />}
+                value={
+                  arrival
+                    ? arrival.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                    : "--:--"
+                }
+                label="arrival"
+              />
             </div>
 
             <div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-background/50">
-                <div className="h-full rounded-full bg-gradient-to-r from-primary to-accent transition-all duration-1000" style={{ width: `${progress}%` }} />
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-primary to-accent transition-all duration-1000"
+                  style={{ width: `${progress}%` }}
+                />
               </div>
               <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
                 <span>{Math.round(progress)}% complete</span>
-                <span>{routeInfo.source === "osrm" ? `Routed · ${routeInfo.profile}` : "Direct (offline)"}</span>
+                <span>
+                  {routeInfo.source === "osrm"
+                    ? `Routed · ${routeInfo.profile}`
+                    : "Direct (offline)"}
+                </span>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" className="flex-1" onClick={() => setShowSteps(s => !s)}>
-                <ListChecks className="h-4 w-4" /> {showSteps ? "Hide" : "Steps"} ({routeInfo.steps.length})
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setShowSteps((s) => !s)}
+              >
+                <ListChecks className="h-4 w-4" /> {showSteps ? "Hide" : "Steps"} (
+                {routeInfo.steps.length})
               </Button>
               <Button size="sm" variant="outline" onClick={saveCurrentRoute}>
                 <Bookmark className="h-4 w-4" /> Save
@@ -614,7 +788,9 @@ function Index() {
                     <div className="min-w-0 flex-1">
                       <div className="leading-snug">{s.instruction}</div>
                       {s.distance > 0 && (
-                        <div className="text-[10px] text-muted-foreground">{fmtDistance(s.distance)} · {fmtDuration(s.duration)}</div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {fmtDistance(s.distance)} · {fmtDuration(s.duration)}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -627,20 +803,34 @@ function Index() {
         {/* Saved routes */}
         {saved.length > 0 && (
           <div className="space-y-2 pt-2">
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Saved routes</Label>
-            {saved.map(s => {
-              const b = BUILDINGS.find(x => x.id === s.destId);
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Saved routes
+            </Label>
+            {saved.map((s) => {
+              const b = BUILDINGS.find((x) => x.id === s.destId);
               return (
-                <Card key={s.id} className="flex items-center justify-between gap-2 border-border/60 bg-card/70 p-2.5">
-                  <button className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    onClick={() => b && navigateTo(b, s.profile)}>
+                <Card
+                  key={s.id}
+                  className="flex items-center justify-between gap-2 border-border/60 bg-card/70 p-2.5"
+                >
+                  <button
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    onClick={() => b && navigateTo(b, s.profile)}
+                  >
                     <Bookmark className="h-4 w-4 shrink-0 text-primary" />
                     <div className="min-w-0">
                       <div className="truncate text-sm">{s.destName}</div>
-                      <div className="text-[10px] text-muted-foreground capitalize">{s.profile}</div>
+                      <div className="text-[10px] text-muted-foreground capitalize">
+                        {s.profile}
+                      </div>
                     </div>
                   </button>
-                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => removeSaved(s.id)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7"
+                    onClick={() => removeSaved(s.id)}
+                  >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </Card>
@@ -655,14 +845,28 @@ function Index() {
         <div className="flex items-center justify-between">
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">Activity</Label>
           {history.length > 0 && (
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearHistory}>Clear all</Button>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearHistory}>
+              Clear all
+            </Button>
           )}
         </div>
 
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="visits" value={String(history.length)} icon={<History className="h-3.5 w-3.5" />} />
-          <Stat label="saved" value={String(saved.length)} icon={<Bookmark className="h-3.5 w-3.5" />} />
-          <Stat label="reviews" value={String(reviews.length)} icon={<Star className="h-3.5 w-3.5" />} />
+          <Stat
+            label="visits"
+            value={String(history.length)}
+            icon={<History className="h-3.5 w-3.5" />}
+          />
+          <Stat
+            label="saved"
+            value={String(saved.length)}
+            icon={<Bookmark className="h-3.5 w-3.5" />}
+          />
+          <Stat
+            label="reviews"
+            value={String(reviews.length)}
+            icon={<Star className="h-3.5 w-3.5" />}
+          />
         </div>
 
         {history.length === 0 ? (
@@ -673,28 +877,39 @@ function Index() {
           <div className="space-y-3">
             {groupHistory(history).map(([label, items]) => (
               <div key={label}>
-                <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+                <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {label}
+                </div>
                 <div className="space-y-1.5">
-                  {items.map(h => {
-                    const b = BUILDINGS.find(x => x.id === h.id);
+                  {items.map((h) => {
+                    const b = BUILDINGS.find((x) => x.id === h.id);
                     return (
-                      <Card key={h.id + h.ts}
-                        className="group flex items-center gap-2 border-border/60 bg-card/70 p-2.5 transition-colors hover:border-primary/50">
-                        <button className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                          onClick={() => b && navigateTo(b)}>
+                      <Card
+                        key={h.id + h.ts}
+                        className="group flex items-center gap-2 border-border/60 bg-card/70 p-2.5 transition-colors hover:border-primary/50"
+                      >
+                        <button
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                          onClick={() => b && navigateTo(b)}
+                        >
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
                             <MapPin className="h-4 w-4" />
                           </div>
                           <div className="min-w-0">
                             <div className="truncate text-sm font-medium">{h.name}</div>
                             <div className="truncate text-[11px] text-muted-foreground">
-                              {h.category}{h.geocode ? ` · ${h.geocode}` : ""} · {timeAgo(h.ts)}
+                              {h.category}
+                              {h.geocode ? ` · ${h.geocode}` : ""} · {timeAgo(h.ts)}
                             </div>
                           </div>
                           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                         </button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7 opacity-60 hover:opacity-100"
-                          onClick={() => removeHistory(h.id, h.ts)}>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 opacity-60 hover:opacity-100"
+                          onClick={() => removeHistory(h.id, h.ts)}
+                        >
                           <X className="h-3.5 w-3.5" />
                         </Button>
                       </Card>
@@ -708,19 +923,26 @@ function Index() {
 
         {reviews.length > 0 && (
           <div className="pt-2">
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Recent reviews</Label>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Recent reviews
+            </Label>
             <div className="mt-2 space-y-1.5">
-              {reviews.slice(0, 5).map(r => (
+              {reviews.slice(0, 5).map((r) => (
                 <Card key={r.id} className="border-border/60 bg-card/60 p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="truncate text-sm font-medium">{r.destName}</div>
                     <div className="flex shrink-0">
                       {Array.from({ length: 5 }).map((_, i) => (
-                        <Star key={i} className={`h-3 w-3 ${i < r.rating ? "fill-primary text-primary" : "text-muted-foreground/40"}`} />
+                        <Star
+                          key={i}
+                          className={`h-3 w-3 ${i < r.rating ? "fill-primary text-primary" : "text-muted-foreground/40"}`}
+                        />
                       ))}
                     </div>
                   </div>
-                  {r.comment && <div className="mt-1 text-xs text-muted-foreground">{r.comment}</div>}
+                  {r.comment && (
+                    <div className="mt-1 text-xs text-muted-foreground">{r.comment}</div>
+                  )}
                 </Card>
               ))}
             </div>
@@ -730,36 +952,63 @@ function Index() {
 
       {/* Reverse */}
       <TabsContent value="reverse" className="space-y-3 px-3 pb-4">
-        <Label className="text-xs uppercase tracking-wider text-muted-foreground">Reverse Geocoding</Label>
+        <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+          Reverse Geocoding
+        </Label>
         <div className="grid grid-cols-2 gap-2">
-          <Input placeholder="Latitude" value={revLat} onChange={e => setRevLat(e.target.value)} className="bg-secondary/40 border-border/60" />
-          <Input placeholder="Longitude" value={revLng} onChange={e => setRevLng(e.target.value)} className="bg-secondary/40 border-border/60" />
+          <Input
+            placeholder="Latitude"
+            value={revLat}
+            onChange={(e) => setRevLat(e.target.value)}
+            className="bg-secondary/40 border-border/60"
+          />
+          <Input
+            placeholder="Longitude"
+            value={revLng}
+            onChange={(e) => setRevLng(e.target.value)}
+            className="bg-secondary/40 border-border/60"
+          />
         </div>
-        <Button className="w-full" onClick={reverseLookup}>Lookup grid cell</Button>
+        <Button className="w-full" onClick={reverseLookup}>
+          Lookup grid cell
+        </Button>
         {revResult ? (
           <Card className="border-border/60 bg-card/70 p-3 text-sm space-y-2">
             <div className="font-medium">{revResult.geocode}</div>
             <div className="text-xs text-muted-foreground">
               Center: {revResult.centerLat.toFixed(5)}, {revResult.centerLng.toFixed(5)}
             </div>
-            <Button size="sm" className="w-full" onClick={() => navigateToCoord(parseFloat(revLat), parseFloat(revLng))}>
+            <Button
+              size="sm"
+              className="w-full"
+              onClick={() => navigateToCoord(parseFloat(revLat), parseFloat(revLng))}
+            >
               <Navigation className="mr-2 h-3.5 w-3.5" /> Navigate here
             </Button>
           </Card>
-        ) : revLat && revLng && !Number.isNaN(parseFloat(revLat)) && !Number.isNaN(parseFloat(revLng)) ? (
+        ) : revLat &&
+          revLng &&
+          !Number.isNaN(parseFloat(revLat)) &&
+          !Number.isNaN(parseFloat(revLng)) ? (
           <Card className="border-border/60 bg-card/70 p-3 text-sm space-y-2">
             <div className="font-medium">Off-grid coordinate</div>
             <div className="text-xs text-muted-foreground">
-              {parseFloat(revLat).toFixed(5)}, {parseFloat(revLng).toFixed(5)} — outside the admin grid, but still navigable.
+              {parseFloat(revLat).toFixed(5)}, {parseFloat(revLng).toFixed(5)} — outside the admin
+              grid, but still navigable.
             </div>
-            <Button size="sm" className="w-full" onClick={() => navigateToCoord(parseFloat(revLat), parseFloat(revLng))}>
+            <Button
+              size="sm"
+              className="w-full"
+              onClick={() => navigateToCoord(parseFloat(revLat), parseFloat(revLng))}
+            >
               <Navigation className="mr-2 h-3.5 w-3.5" /> Navigate here
             </Button>
           </Card>
         ) : null}
-        <p className="text-xs text-muted-foreground">Tip: try {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}</p>
+        <p className="text-xs text-muted-foreground">
+          Tip: try {CAMPUS_CENTER[0].toFixed(4)}, {CAMPUS_CENTER[1].toFixed(4)}
+        </p>
       </TabsContent>
-
     </Tabs>
   );
 
@@ -773,27 +1022,48 @@ function Index() {
           </div>
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold tracking-tight">GeoGrid Campus</h1>
-            <p className="truncate text-[11px] text-muted-foreground">Smart grid navigation & geocoding</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              Smart grid navigation & geocoding
+            </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={toggleTheme} title="Toggle theme">
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-8 w-8"
+            onClick={toggleTheme}
+            title="Toggle theme"
+          >
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </Button>
-          <Button size="icon" variant={isAdmin ? "default" : "ghost"} className="h-8 w-8" onClick={toggleAdmin} title="Admin mode">
+          <Button
+            size="icon"
+            variant={isAdmin ? "default" : "ghost"}
+            className="h-8 w-8"
+            onClick={toggleAdmin}
+            title="Admin mode"
+          >
             <Shield className="h-4 w-4" />
           </Button>
-          <Button size="sm" variant={showGrid ? "default" : "outline"} onClick={() => setShowGrid(s => !s)}>
+          <Button
+            size="sm"
+            variant={showGrid ? "default" : "outline"}
+            onClick={() => setShowGrid((s) => !s)}
+          >
             <Grid3x3 className="h-4 w-4" /> <span className="hidden sm:inline">Grid</span>
           </Button>
           {isAdmin && (
             <>
-              <a href="/admin" className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted">
-                <Pencil className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Admin console</span>
+              <a
+                href="/admin"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
+              >
+                <Pencil className="h-3.5 w-3.5" />{" "}
+                <span className="hidden sm:inline">Admin console</span>
               </a>
             </>
           )}
-
         </div>
       </header>
 
@@ -807,89 +1077,117 @@ function Index() {
 
         {/* Map */}
         <main className="relative min-h-0 flex-1">
-          <ClientOnly fallback={
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading map…
-            </div>
-          }>
-          <Suspense fallback={
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading map…
-            </div>
-          }>
-            <CampusMap
-              showGrid={showGrid}
-              basemap={basemap}
-              grids={GRIDS}
-              buildings={BUILDINGS}
-              center={CAMPUS_CENTER}
-              theme={theme}
-              selectedBuilding={selectedBuilding}
-              userLocation={userLocation}
-              route={routeInfo?.coords ?? null}
-              drawMode="none"
-              drawnFeatures={published.features}
-              pendingDraw={[]}
-              onMapClick={onMapClick}
-              onGridClick={(g) => { setSelectedGrid(g); setSelectedBuilding(null); }}
-              onBuildingClick={(b) => { setSelectedBuilding(b); setSelectedGrid(GRIDS.find(g => g.id === b.gridId) ?? null); }}
-            />
-          </Suspense>
+          <ClientOnly
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading map…
+              </div>
+            }
+          >
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading map…
+                </div>
+              }
+            >
+              <CampusMap
+                showGrid={showGrid}
+                basemap={basemap}
+                grids={GRIDS}
+                buildings={BUILDINGS}
+                center={CAMPUS_CENTER}
+                theme={theme}
+                selectedBuilding={selectedBuilding}
+                userLocation={userLocation}
+                route={routeInfo?.coords ?? null}
+                drawMode="none"
+                drawnFeatures={published.features}
+                pendingDraw={[]}
+                onMapClick={onMapClick}
+                onGridClick={(g) => {
+                  setSelectedGrid(g);
+                  setSelectedBuilding(null);
+                }}
+                onBuildingClick={(b) => {
+                  setSelectedBuilding(b);
+                  setSelectedGrid(GRIDS.find((g) => g.id === b.gridId) ?? null);
+                }}
+              />
+            </Suspense>
           </ClientOnly>
 
           <BasemapPicker value={basemap} onChange={setBasemap} floating />
 
-
-
           {/* Off-grid / on-grid status chip (top-left of map) */}
-          {userLocation && (() => {
-            const g = findGridByCoord(userLocation[0], userLocation[1]);
-            let nearest: { geocode: string; dist: number } | null = null;
-            if (!g) {
-              let best = Infinity; let bestG = GRIDS[0];
-              for (const gr of GRIDS) {
-                const d = haversine(userLocation, [gr.centerLat, gr.centerLng]);
-                if (d < best) { best = d; bestG = gr; }
+          {userLocation &&
+            (() => {
+              const g = findGridByCoord(userLocation[0], userLocation[1]);
+              let nearest: { geocode: string; dist: number } | null = null;
+              if (!g) {
+                let best = Infinity;
+                let bestG = GRIDS[0];
+                for (const gr of GRIDS) {
+                  const d = haversine(userLocation, [gr.centerLat, gr.centerLng]);
+                  if (d < best) {
+                    best = d;
+                    bestG = gr;
+                  }
+                }
+                nearest = { geocode: bestG.geocode, dist: best };
               }
-              nearest = { geocode: bestG.geocode, dist: best };
-            }
-            return (
-              <div className="pointer-events-none absolute left-3 top-3 z-[900] max-w-[70%]">
-                <div className={`pointer-events-auto inline-flex flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium backdrop-blur-xl ${
-                  g
-                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                    : "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                }`}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className={`h-1.5 w-1.5 rounded-full ${g ? "bg-emerald-500" : "bg-amber-500"}`} />
-                    {g ? `On grid · ${g.geocode}` : "Off-grid"}
-                  </span>
-                  <span className="text-[10px] opacity-80 tabular-nums">
-                    {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)}
-                    {nearest && ` · ~${fmtDistance(nearest.dist)} to ${nearest.geocode}`}
-                  </span>
+              return (
+                <div className="pointer-events-none absolute left-3 top-3 z-[900] max-w-[70%]">
+                  <div
+                    className={`pointer-events-auto inline-flex flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium backdrop-blur-xl ${
+                      g
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${g ? "bg-emerald-500" : "bg-amber-500"}`}
+                      />
+                      {g ? `On grid · ${g.geocode}` : "Off-grid"}
+                    </span>
+                    <span className="text-[10px] opacity-80 tabular-nums">
+                      {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)}
+                      {nearest && ` · ~${fmtDistance(nearest.dist)} to ${nearest.geocode}`}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            );
-          })()}
-
+              );
+            })()}
 
           {/* Floating ETA pill */}
           {routeInfo && destination && (
             <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] w-[min(95%,420px)] -translate-x-1/2 px-2">
               <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-border/60 bg-card/85 px-3 py-2 shadow-lg backdrop-blur-xl">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-primary">
-                  {routeInfo.steps[0] ? <StepIcon icon={routeInfo.steps[0].icon} /> : <Navigation className="h-4 w-4" />}
+                  {routeInfo.steps[0] ? (
+                    <StepIcon icon={routeInfo.steps[0].icon} />
+                  ) : (
+                    <Navigation className="h-4 w-4" />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1 text-xs">
                   <div className="truncate font-semibold tabular-nums">
-                    {fmtDuration(remaining)} <span className="text-muted-foreground">· {fmtDistance(routeInfo.distance)}</span>
+                    {fmtDuration(remaining)}{" "}
+                    <span className="text-muted-foreground">
+                      · {fmtDistance(routeInfo.distance)}
+                    </span>
                   </div>
                   <div className="truncate text-[11px] text-muted-foreground">
                     {routeInfo.steps[0]?.instruction ?? destination.name}
                   </div>
                 </div>
-                <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={clearRoute}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7 shrink-0"
+                  onClick={clearRoute}
+                >
                   <X className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -905,18 +1203,34 @@ function Index() {
                     <MapPin className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1 text-sm">
-                    <div className="font-medium">{tappedPin.geocode ? `Dropped pin · ${tappedPin.geocode}` : "Dropped pin"}</div>
+                    <div className="font-medium">
+                      {tappedPin.geocode ? `Dropped pin · ${tappedPin.geocode}` : "Dropped pin"}
+                    </div>
                     <div className="truncate text-xs text-muted-foreground tabular-nums">
                       {tappedPin.lat.toFixed(5)}, {tappedPin.lng.toFixed(5)}
                     </div>
                   </div>
-                  <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={() => setTappedPin(null)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 shrink-0"
+                    onClick={() => setTappedPin(null)}
+                  >
                     <X className="h-3.5 w-3.5" />
                   </Button>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setTappedPin(null)}>Cancel</Button>
-                  <Button size="sm" onClick={() => { const p = tappedPin; setTappedPin(null); navigateToCoord(p.lat, p.lng); }}>
+                  <Button variant="outline" size="sm" onClick={() => setTappedPin(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const p = tappedPin;
+                      setTappedPin(null);
+                      navigateToCoord(p.lat, p.lng);
+                    }}
+                  >
                     <Navigation className="h-4 w-4" /> Directions
                   </Button>
                 </div>
@@ -928,15 +1242,20 @@ function Index() {
           {isMobile && (
             <div className="safe-bottom pointer-events-none fixed inset-x-0 bottom-2 z-[1200] flex justify-center p-3">
               <Sheet open={mobilePanel} onOpenChange={setMobilePanel}>
-                <SheetTrigger asChild> 
+                <SheetTrigger asChild>
                   <Button className="pointer-events-auto h-12 w-full max-w-md rounded-2xl shadow-2xl ring-1 ring-border/60">
                     <Navigation className="h-4 w-4" /> Open navigator
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="bottom" className="z-[2000] h-[82vh] overflow-y-auto rounded-t-3xl bg-background/95 p-0 backdrop-blur-xl">
+                <SheetContent
+                  side="bottom"
+                  className="z-[2000] h-[82vh] overflow-y-auto rounded-t-3xl bg-background/95 p-0 backdrop-blur-xl"
+                >
                   <VisuallyHidden>
                     <SheetTitle>Navigator</SheetTitle>
-                    <SheetDescription>Search, navigate, view history and reverse geocode.</SheetDescription>
+                    <SheetDescription>
+                      Search, navigate, view history and reverse geocode.
+                    </SheetDescription>
                   </VisuallyHidden>
                   <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-muted-foreground/30" />
                   <div className="pb-6">{Panel}</div>
@@ -944,7 +1263,6 @@ function Index() {
               </Sheet>
             </div>
           )}
-
         </main>
       </div>
 
@@ -958,9 +1276,11 @@ function Index() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-center gap-1 py-2">
-            {[1, 2, 3, 4, 5].map(n => (
+            {[1, 2, 3, 4, 5].map((n) => (
               <button key={n} onClick={() => setReviewRating(n)} className="p-1">
-                <Star className={`h-7 w-7 transition ${n <= reviewRating ? "fill-primary text-primary" : "text-muted-foreground/40"}`} />
+                <Star
+                  className={`h-7 w-7 transition ${n <= reviewRating ? "fill-primary text-primary" : "text-muted-foreground/40"}`}
+                />
               </button>
             ))}
           </div>
@@ -971,7 +1291,9 @@ function Index() {
             rows={3}
           />
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="ghost" onClick={() => setReviewFor(null)}>Skip</Button>
+            <Button variant="ghost" onClick={() => setReviewFor(null)}>
+              Skip
+            </Button>
             <Button onClick={submitReview}>Submit review</Button>
           </DialogFooter>
         </DialogContent>

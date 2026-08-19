@@ -11,7 +11,6 @@ export class RedisService implements OnModuleDestroy {
       maxRetriesPerRequest: 2,
     });
     this.client.on('error', (err) => {
-      // eslint-disable-next-line no-console
       console.warn('[redis]', err.message);
     });
   }

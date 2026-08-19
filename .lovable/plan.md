@@ -5,11 +5,13 @@ Turn the current single-campus app into a proper multi-tenant SaaS with tiered a
 ## 1. Tenancy & Roles (backend)
 
 Extend `backend/prisma/schema.prisma`:
+
 - New `Organization` (tenant) model. All `Campus`, `Grid`, `Building`, `Feature`, `Route`, `SavedRoute` get `orgId`.
 - `Membership` join: `userId` + `orgId` + `role` enum (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`).
 - Keep global `User.role` for platform staff (`SUPERADMIN`, `USER`).
 
 Add:
+
 - `OrgGuard` + `@OrgRole('ADMIN'|'EDITOR'|...)` decorator resolved from JWT (`orgId` claim + membership lookup, cached in Redis).
 - `/orgs` CRUD (create/join/switch), `/orgs/:id/members` (invite, change role, remove).
 - Every existing controller (campus, buildings, features, grids, routing, analytics) scoped by `orgId` via Prisma middleware.
@@ -25,12 +27,14 @@ Access matrix:
 ## 2. Excel Ingestion
 
 New module `backend/src/imports/`:
+
 - `POST /imports/grids` (multipart, xlsx/csv) → parses with `exceljs`, validates via Zod, upserts `Grid` rows keyed by `(orgId, campusId, row, col)`.
 - Same endpoint pattern for `/imports/buildings` and `/imports/features` (WKT or lat/lng columns).
 - Returns a `ImportJob` record with per-row status (`created`/`updated`/`skipped`/`error` + message) so the UI can show a result table.
 - Downloadable template endpoint `GET /imports/templates/:kind.xlsx` generated on the fly.
 
 Column contracts (documented in README):
+
 - Grids: `row, col, centerLat, centerLng, label?, notes?`
 - Buildings: `name, category, lat, lng, description?, gridRow?, gridCol?`
 - Features: `type, name?, geometryWKT` (LINESTRING for footpaths, POLYGON for zones, POINT for POIs).
@@ -42,6 +46,7 @@ Round out existing controllers with `PATCH /:id` and `DELETE /:id` scoped by org
 ## 4. Frontend
 
 New routes under `src/routes/`:
+
 - `admin/index.tsx` — org dashboard (stats: buildings, features, active users, recent imports).
 - `admin/members.tsx` — invite / role change UI.
 - `admin/imports.tsx` — drag-drop xlsx, shows job progress + row-level errors, template downloads.
@@ -52,6 +57,7 @@ New routes under `src/routes/`:
 Gate the whole `admin/` subtree behind an `_admin` layout that checks `membership.role !== VIEWER`. Non-privileged users see a friendly "request access" screen.
 
 Shared UI:
+
 - `RoleBadge`, `OrgSwitcher` in the top bar.
 - Reuse shadcn `Table`, `Dialog`, `Form`; add a `<FileDropzone />` component.
 

@@ -42,7 +42,9 @@ export interface PublishedData {
   select: (id: string) => void;
 }
 
-function coordsOf(geojson: unknown): { type: DrawnFeature["type"]; coords: [number, number][] } | null {
+function coordsOf(
+  geojson: unknown,
+): { type: DrawnFeature["type"]; coords: [number, number][] } | null {
   const g = geojson as { type?: string; geometry?: { type?: string; coordinates?: unknown } };
   const geom = g?.geometry ?? (g as { type?: string; coordinates?: unknown });
   const t = (geom as { type?: string })?.type;
@@ -54,7 +56,8 @@ function coordsOf(geojson: unknown): { type: DrawnFeature["type"]; coords: [numb
   };
   if (t === "Point") return { type: "point", coords: [pt(c)] };
   if (t === "LineString") return { type: "line", coords: (c as unknown[]).map(pt) };
-  if (t === "Polygon") return { type: "polygon", coords: ((c as unknown[])[0] as unknown[]).map(pt) };
+  if (t === "Polygon")
+    return { type: "polygon", coords: ((c as unknown[])[0] as unknown[]).map(pt) };
   return null;
 }
 
@@ -72,10 +75,18 @@ export function usePublishedCampus(): PublishedData {
   useEffect(() => {
     const channel = supabase
       .channel("published-campus-sync")
-      .on("postgres_changes", { event: "*", schema: "public", table: "campuses" }, () => setTick((t) => t + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "grids" }, () => setTick((t) => t + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "buildings" }, () => setTick((t) => t + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "features" }, () => setTick((t) => t + 1))
+      .on("postgres_changes", { event: "*", schema: "public", table: "campuses" }, () =>
+        setTick((t) => t + 1),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "grids" }, () =>
+        setTick((t) => t + 1),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "buildings" }, () =>
+        setTick((t) => t + 1),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "features" }, () =>
+        setTick((t) => t + 1),
+      )
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
@@ -105,7 +116,6 @@ export function usePublishedCampus(): PublishedData {
       cancelled = true;
     };
   }, [tick]);
-
 
   useEffect(() => {
     if (!campus) return;
@@ -140,7 +150,10 @@ export function usePublishedCampus(): PublishedData {
       const findCell = (lat: number, lng: number) =>
         cells.find(
           (c) =>
-            lat >= c.bounds[0][0] && lat <= c.bounds[1][0] && lng >= c.bounds[0][1] && lng <= c.bounds[1][1],
+            lat >= c.bounds[0][0] &&
+            lat <= c.bounds[1][0] &&
+            lng >= c.bounds[0][1] &&
+            lng <= c.bounds[1][1],
         ) ?? null;
 
       setGrids(cells);

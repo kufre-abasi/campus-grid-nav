@@ -45,11 +45,7 @@ async function resolveOrgId() {
   const stored = auth.orgId;
   if (stored) return stored;
   const userId = await currentUserId();
-  const { data } = await supabase
-    .from("memberships")
-    .select("orgId")
-    .eq("userId", userId)
-    .limit(1);
+  const { data } = await supabase.from("memberships").select("orgId").eq("userId", userId).limit(1);
   const id = data?.[0]?.orgId;
   if (!id) throw new Error("No workspace found for this account");
   if (id) auth.setOrg(id);
@@ -226,20 +222,23 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
       ? await supabase.from("profiles").select("id, email, displayName").in("id", ids)
       : { data: [] };
     const map = new Map((people ?? []).map((p) => [p.id, p]));
-    return rows.map((r) => ({ ...r, actor: r.userId ? (map.get(r.userId) ?? null) : null }) ) as T;
+    return rows.map((r) => ({ ...r, actor: r.userId ? (map.get(r.userId) ?? null) : null })) as T;
   }
 
   // ---------- campuses ----------
   if (rawPath === "/campus" && method === "GET") {
     const orgId = await resolveOrgId();
-    return (unwrap(
-      await supabase.from("campuses").select("*").eq("orgId", orgId).order("name"),
-    ) ?? []) as T;
+    return (unwrap(await supabase.from("campuses").select("*").eq("orgId", orgId).order("name")) ??
+      []) as T;
   }
   if (rawPath === "/campus" && method === "POST") {
     const orgId = await resolveOrgId();
     const row = unwrap(
-      await supabase.from("campuses").insert({ ...body, orgId } as never).select("*").single(),
+      await supabase
+        .from("campuses")
+        .insert({ ...body, orgId } as never)
+        .select("*")
+        .single(),
     ) as { id: string };
     await logAudit(orgId, "campus.create", "campus", row.id, body);
     return row as T;
@@ -269,7 +268,11 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
     }
 
     if (method === "PATCH") {
-      const { data: before } = await supabase.from("campuses").select("*").eq("id", campusId).single();
+      const { data: before } = await supabase
+        .from("campuses")
+        .select("*")
+        .eq("id", campusId)
+        .single();
       const row = unwrap(
         await supabase
           .from("campuses")
@@ -288,28 +291,30 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
             ? "campus.publish"
             : "campus.unpublish"
           : "campus.update";
-      await logAudit(orgId, action, "campus", campusId, { before, after: row, version: row.version });
+      await logAudit(orgId, action, "campus", campusId, {
+        before,
+        after: row,
+        version: row.version,
+      });
       return row as T;
     }
   }
-
 
   // ---------- grids ----------
   if (seg[0] === "grids") {
     const orgId = await resolveOrgId();
     if (seg.length === 1 && method === "GET") {
-      let query = supabase
-        .from("grids")
-        .select("*")
-        .eq("orgId", orgId)
-        .order("row")
-        .order("col");
+      let query = supabase.from("grids").select("*").eq("orgId", orgId).order("row").order("col");
       if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
       return (unwrap(await query) ?? []) as T;
     }
     if (seg.length === 1 && method === "POST") {
       const row = unwrap(
-        await supabase.from("grids").insert({ ...body, orgId } as never).select("*").single(),
+        await supabase
+          .from("grids")
+          .insert({ ...body, orgId } as never)
+          .select("*")
+          .single(),
       ) as { id: string };
       await logAudit(orgId, "grid.create", "grid", row.id, body);
       return row as T;
@@ -367,7 +372,11 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
     }
     if (seg.length === 1 && method === "POST") {
       const row = unwrap(
-        await supabase.from("buildings").insert({ ...body, orgId } as never).select("*").single(),
+        await supabase
+          .from("buildings")
+          .insert({ ...body, orgId } as never)
+          .select("*")
+          .single(),
       ) as { id: string };
       await logAudit(orgId, "building.create", "building", row.id, body);
       return row as T;

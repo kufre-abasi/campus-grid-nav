@@ -24,13 +24,40 @@ function mPerDegLng(lat: number) {
 
 /** Hardcoded demo accounts — safe to display on the login page. */
 export const DEMO_ACCOUNTS: {
-  email: string; password: string; displayName: string;
-  role: Role; orgRole: OrgRole;
+  email: string;
+  password: string;
+  displayName: string;
+  role: Role;
+  orgRole: OrgRole;
 }[] = [
-  { email: 'owner@geogrid.local',   password: 'owner123',   displayName: 'Demo Owner',   role: Role.ADMIN, orgRole: OrgRole.OWNER },
-  { email: 'admin@geogrid.local',   password: 'admin123',   displayName: 'Demo Admin',   role: Role.ADMIN, orgRole: OrgRole.ADMIN },
-  { email: 'editor@geogrid.local',  password: 'editor123',  displayName: 'Demo Editor',  role: Role.EDITOR, orgRole: OrgRole.EDITOR },
-  { email: 'viewer@geogrid.local',  password: 'viewer123',  displayName: 'Demo Viewer',  role: Role.USER,  orgRole: OrgRole.VIEWER },
+  {
+    email: 'owner@geogrid.local',
+    password: 'owner123',
+    displayName: 'Demo Owner',
+    role: Role.ADMIN,
+    orgRole: OrgRole.OWNER,
+  },
+  {
+    email: 'admin@geogrid.local',
+    password: 'admin123',
+    displayName: 'Demo Admin',
+    role: Role.ADMIN,
+    orgRole: OrgRole.ADMIN,
+  },
+  {
+    email: 'editor@geogrid.local',
+    password: 'editor123',
+    displayName: 'Demo Editor',
+    role: Role.EDITOR,
+    orgRole: OrgRole.EDITOR,
+  },
+  {
+    email: 'viewer@geogrid.local',
+    password: 'viewer123',
+    displayName: 'Demo Viewer',
+    role: Role.USER,
+    orgRole: OrgRole.VIEWER,
+  },
 ];
 
 async function main() {
@@ -97,7 +124,8 @@ async function main() {
   }
   console.log('Seeded demo org, 4 demo accounts, campus + 100 grids');
   console.log('Login with:');
-  for (const a of DEMO_ACCOUNTS) console.log(`  ${a.orgRole.padEnd(6)} · ${a.email} / ${a.password}`);
+  for (const a of DEMO_ACCOUNTS)
+    console.log(`  ${a.orgRole.padEnd(6)} · ${a.email} / ${a.password}`);
 }
 
 main()

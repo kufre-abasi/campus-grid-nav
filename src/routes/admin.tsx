@@ -4,10 +4,18 @@ import { api, auth } from "@/lib/api";
 
 type OrgRole = "VIEWER" | "EDITOR" | "ADMIN" | "OWNER";
 interface Me {
-  id: string; email: string; displayName?: string | null;
-  role: string; orgId?: string | null; orgRole?: OrgRole | null;
+  id: string;
+  email: string;
+  displayName?: string | null;
+  role: string;
+  orgId?: string | null;
+  orgRole?: OrgRole | null;
 }
-interface OrgMembership { orgId: string; role: OrgRole; org: { id: string; name: string; slug: string } }
+interface OrgMembership {
+  orgId: string;
+  role: OrgRole;
+  org: { id: string; name: string; slug: string };
+}
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -19,7 +27,10 @@ export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
       { title: "Admin · GeoGrid Campus" },
-      { name: "description", content: "Manage members, campuses, grids, buildings and bulk imports." },
+      {
+        name: "description",
+        content: "Manage members, campuses, grids, buildings and bulk imports.",
+      },
     ],
   }),
   component: AdminLayout,
@@ -45,7 +56,10 @@ function AdminLayout() {
         if (!auth.orgId && orgsRes[0]) auth.setOrg(orgsRes[0].orgId);
       } catch (e: any) {
         setErr(e.message);
-        if (String(e.message).includes("401") || String(e.message).toLowerCase().includes("unauthorized")) {
+        if (
+          String(e.message).includes("401") ||
+          String(e.message).toLowerCase().includes("unauthorized")
+        ) {
           void auth.signOut();
           nav({ to: "/auth/login" });
         }
@@ -53,8 +67,8 @@ function AdminLayout() {
     })();
   }, [nav]);
 
-  const orgRole: OrgRole | null = orgs.find((o) => o.orgId === auth.orgId)?.role
-    ?? me?.orgRole ?? null;
+  const orgRole: OrgRole | null =
+    orgs.find((o) => o.orgId === auth.orgId)?.role ?? me?.orgRole ?? null;
 
   function switchOrg(id: string) {
     auth.setOrg(id);
@@ -83,14 +97,21 @@ function AdminLayout() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
-          <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">← Map</Link>
+          <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">
+            ← Map
+          </Link>
           <h1 className="text-lg font-semibold">Admin</h1>
           <div className="ml-auto flex items-center gap-3 text-sm">
             {orgs.length > 0 && (
-              <select value={auth.orgId ?? ""} onChange={(e) => switchOrg(e.target.value)}
-                className="rounded-md border border-border bg-background px-2 py-1">
+              <select
+                value={auth.orgId ?? ""}
+                onChange={(e) => switchOrg(e.target.value)}
+                className="rounded-md border border-border bg-background px-2 py-1"
+              >
                 {orgs.map((o) => (
-                  <option key={o.orgId} value={o.orgId}>{o.org.name} · {o.role}</option>
+                  <option key={o.orgId} value={o.orgId}>
+                    {o.org.name} · {o.role}
+                  </option>
                 ))}
               </select>
             )}
@@ -99,7 +120,10 @@ function AdminLayout() {
                 <span>{me.displayName ?? me.email}</span>
               </div>
             )}
-            <button onClick={signOut} className="rounded-md border border-border px-3 py-1 hover:bg-muted">
+            <button
+              onClick={signOut}
+              className="rounded-md border border-border px-3 py-1 hover:bg-muted"
+            >
               Sign out
             </button>
           </div>

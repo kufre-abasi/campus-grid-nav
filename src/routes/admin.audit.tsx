@@ -31,28 +31,37 @@ function AuditPage() {
 
   const load = () => {
     const qs = entity ? `?entity=${encodeURIComponent(entity)}` : "";
-    api<AuditRow[]>(`/orgs/current/audit${qs}`).then(setRows).catch((e) => setErr(e.message));
+    api<AuditRow[]>(`/orgs/current/audit${qs}`)
+      .then(setRows)
+      .catch((e) => setErr(e.message));
   };
   useEffect(load, [entity]);
 
   const entities = useMemo(() => Array.from(new Set(rows.map((r) => r.entity))), [rows]);
   const actions = useMemo(() => Array.from(new Set(rows.map((r) => r.action))), [rows]);
 
-  const filtered = useMemo(() => rows.filter((r) => {
-    if (!withinDays(r.ts, days)) return false;
-    if (action && r.action !== action) return false;
-    if (q) {
-      const s = q.toLowerCase();
-      const hay = `${r.action} ${r.entity} ${r.entityId ?? ""} ${r.actor?.email ?? ""} ${r.actor?.displayName ?? ""}`.toLowerCase();
-      if (!hay.includes(s)) return false;
-    }
-    return true;
-  }), [rows, days, action, q]);
+  const filtered = useMemo(
+    () =>
+      rows.filter((r) => {
+        if (!withinDays(r.ts, days)) return false;
+        if (action && r.action !== action) return false;
+        if (q) {
+          const s = q.toLowerCase();
+          const hay =
+            `${r.action} ${r.entity} ${r.entityId ?? ""} ${r.actor?.email ?? ""} ${r.actor?.displayName ?? ""}`.toLowerCase();
+          if (!hay.includes(s)) return false;
+        }
+        return true;
+      }),
+    [rows, days, action, q],
+  );
 
   function download(name: string, mime: string, body: string) {
     const url = URL.createObjectURL(new Blob([body], { type: mime }));
     const a = document.createElement("a");
-    a.href = url; a.download = name; a.click();
+    a.href = url;
+    a.download = name;
+    a.click();
     URL.revokeObjectURL(url);
   }
   function exportCsv() {
@@ -62,7 +71,9 @@ function AuditPage() {
     const body = filtered.map((r) => [
       new Date(r.ts).toISOString(),
       r.actor?.email ?? "system",
-      r.action, r.entity, r.entityId ?? "",
+      r.action,
+      r.entity,
+      r.entityId ?? "",
       r.diff ? JSON.stringify(r.diff) : "",
     ]);
     const csv = [header, ...body]
@@ -74,50 +85,84 @@ function AuditPage() {
     download(`audit-${Date.now()}.json`, "application/json", JSON.stringify(filtered, null, 2));
   }
   async function copyDiff(row: AuditRow) {
-    try { await navigator.clipboard.writeText(JSON.stringify(row.diff, null, 2)); }
-    catch { /* ignore */ }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(row.diff, null, 2));
+    } catch {
+      /* ignore */
+    }
   }
-
 
   return (
     <section className="space-y-4">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-xl font-semibold">Audit log</h2>
-          <p className="text-sm text-muted-foreground">Every change made in your workspace · {filtered.length} of {rows.length} shown.</p>
+          <p className="text-sm text-muted-foreground">
+            Every change made in your workspace · {filtered.length} of {rows.length} shown.
+          </p>
         </div>
         <div className="flex items-end gap-2">
-          <button onClick={load} className="rounded-md border border-border p-2 hover:bg-muted" title="Refresh">
+          <button
+            onClick={load}
+            className="rounded-md border border-border p-2 hover:bg-muted"
+            title="Refresh"
+          >
             <RefreshCw className="h-4 w-4" />
           </button>
-          <button onClick={exportCsv} className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted">
+          <button
+            onClick={exportCsv}
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted"
+          >
             <Download className="h-4 w-4" /> CSV
           </button>
-          <button onClick={exportJson} className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted">
+          <button
+            onClick={exportJson}
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted"
+          >
             <Download className="h-4 w-4" /> JSON
           </button>
-
         </div>
       </div>
 
       <div className="grid gap-2 rounded-lg border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search actor, id…"
-            className="w-full rounded-md border border-border bg-background pl-8 pr-2 py-1.5 text-sm" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search actor, id…"
+            className="w-full rounded-md border border-border bg-background pl-8 pr-2 py-1.5 text-sm"
+          />
         </div>
-        <select value={entity} onChange={(e) => setEntity(e.target.value)}
-          className="rounded-md border border-border bg-background px-2 py-1.5 text-sm">
+        <select
+          value={entity}
+          onChange={(e) => setEntity(e.target.value)}
+          className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+        >
           <option value="">All entities</option>
-          {entities.map((e) => <option key={e} value={e}>{e}</option>)}
+          {entities.map((e) => (
+            <option key={e} value={e}>
+              {e}
+            </option>
+          ))}
         </select>
-        <select value={action} onChange={(e) => setAction(e.target.value)}
-          className="rounded-md border border-border bg-background px-2 py-1.5 text-sm">
+        <select
+          value={action}
+          onChange={(e) => setAction(e.target.value)}
+          className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+        >
           <option value="">All actions</option>
-          {actions.map((a) => <option key={a} value={a}>{a}</option>)}
+          {actions.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
         </select>
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))}
-          className="rounded-md border border-border bg-background px-2 py-1.5 text-sm">
+        <select
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+        >
           <option value={1}>Last 24h</option>
           <option value={7}>Last 7 days</option>
           <option value={30}>Last 30 days</option>
@@ -141,15 +186,24 @@ function AuditPage() {
           </thead>
           <tbody>
             {filtered.map((r) => (
-              <FragmentRow key={r.id} r={r} open={openId === r.id}
+              <FragmentRow
+                key={r.id}
+                r={r}
+                open={openId === r.id}
                 onToggle={() => setOpenId(openId === r.id ? null : r.id)}
                 onCopy={() => copyDiff(r)}
-                onExport={() => download(`audit-${r.id}.json`, "application/json", JSON.stringify(r, null, 2))}
+                onExport={() =>
+                  download(`audit-${r.id}.json`, "application/json", JSON.stringify(r, null, 2))
+                }
               />
             ))}
 
             {filtered.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No activity matches your filters.</td></tr>
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
+                  No activity matches your filters.
+                </td>
+              </tr>
             )}
           </tbody>
         </table>
@@ -165,8 +219,18 @@ function actionColor(action: string) {
   return "text-foreground";
 }
 
-function FragmentRow({ r, open, onToggle, onCopy, onExport }: {
-  r: AuditRow; open: boolean; onToggle: () => void; onCopy: () => void; onExport: () => void;
+function FragmentRow({
+  r,
+  open,
+  onToggle,
+  onCopy,
+  onExport,
+}: {
+  r: AuditRow;
+  open: boolean;
+  onToggle: () => void;
+  onCopy: () => void;
+  onExport: () => void;
 }) {
   return (
     <>
@@ -188,8 +252,18 @@ function FragmentRow({ r, open, onToggle, onCopy, onExport }: {
         <tr className="border-t border-border/50 bg-muted/30">
           <td colSpan={6} className="px-3 py-2">
             <div className="mb-1 flex items-center gap-2 text-[11px]">
-              <button onClick={onCopy} className="rounded border border-border bg-background px-2 py-0.5 hover:bg-muted">Copy JSON</button>
-              <button onClick={onExport} className="rounded border border-border bg-background px-2 py-0.5 hover:bg-muted">Export row</button>
+              <button
+                onClick={onCopy}
+                className="rounded border border-border bg-background px-2 py-0.5 hover:bg-muted"
+              >
+                Copy JSON
+              </button>
+              <button
+                onClick={onExport}
+                className="rounded border border-border bg-background px-2 py-0.5 hover:bg-muted"
+              >
+                Export row
+              </button>
             </div>
             <pre className="max-h-72 overflow-auto text-xs whitespace-pre-wrap">
               {JSON.stringify(r.diff, null, 2)}
@@ -200,4 +274,3 @@ function FragmentRow({ r, open, onToggle, onCopy, onExport }: {
     </>
   );
 }
-

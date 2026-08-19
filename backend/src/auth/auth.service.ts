@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { OrgRole, Role, User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -72,7 +68,11 @@ export class AuthService {
     });
     // Ensure the user has at least one org
     const has = await this.prisma.membership.count({ where: { userId: user.id } });
-    if (has === 0) await this.orgs.createOrg(user.id, profile.displayName ? `${profile.displayName}'s workspace` : 'My workspace');
+    if (has === 0)
+      await this.orgs.createOrg(
+        user.id,
+        profile.displayName ? `${profile.displayName}'s workspace` : 'My workspace',
+      );
     return this.finalize(user);
   }
 
@@ -113,7 +113,8 @@ export class AuthService {
     let active = requestedOrgId
       ? memberships.find((m) => m.orgId === requestedOrgId)
       : memberships[0];
-    if (requestedOrgId && !active) throw new UnauthorizedException('Not a member of that organization');
+    if (requestedOrgId && !active)
+      throw new UnauthorizedException('Not a member of that organization');
     if (!active) active = memberships[0];
     const orgId = active?.orgId ?? null;
     const orgRole = active?.role ?? null;
@@ -121,7 +122,11 @@ export class AuthService {
     return { user, orgId, orgRole, ...tokens };
   }
 
-  private async issueTokens(user: User, orgId: string | null, orgRole: OrgRole | null): Promise<TokenPair> {
+  private async issueTokens(
+    user: User,
+    orgId: string | null,
+    orgRole: OrgRole | null,
+  ): Promise<TokenPair> {
     const accessToken = await this.jwt.signAsync(
       { sub: user.id, email: user.email, role: user.role, orgId, orgRole },
       { expiresIn: process.env.JWT_ACCESS_TTL ?? '15m' },

@@ -4,9 +4,15 @@ import { z } from "zod";
 import { api, auth } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  buildGridCells, gridCoverage, planGridExtension, geocodeAt,
-  cellsToCsv, cellsToGeoJson, downloadText,
-  type GridSpec, type ExistingCell,
+  buildGridCells,
+  gridCoverage,
+  planGridExtension,
+  geocodeAt,
+  cellsToCsv,
+  cellsToGeoJson,
+  downloadText,
+  type GridSpec,
+  type ExistingCell,
 } from "@/lib/grid-builder";
 
 const GridAreaPicker = lazy(() => import("@/components/GridAreaPicker"));
@@ -16,9 +22,15 @@ export const Route = createFileRoute("/admin/campuses")({
   head: () => ({
     meta: [
       { title: "Campuses · GeoGrid Admin" },
-      { name: "description", content: "Create, extend, export and publish campus grids from the GeoGrid admin console." },
+      {
+        name: "description",
+        content: "Create, extend, export and publish campus grids from the GeoGrid admin console.",
+      },
       { property: "og:title", content: "Campuses · GeoGrid Admin" },
-      { property: "og:description", content: "Create, extend, export and publish campus grids from the GeoGrid admin console." },
+      {
+        property: "og:description",
+        content: "Create, extend, export and publish campus grids from the GeoGrid admin console.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -41,7 +53,6 @@ interface Campus {
   updatedAt?: string | null;
 }
 
-
 const DEFAULT_SPEC: GridSpec = {
   centerLat: 5.040782,
   centerLng: 7.976847,
@@ -50,15 +61,41 @@ const DEFAULT_SPEC: GridSpec = {
   sizeM: 50,
 };
 
-const campusSchema = z.object({
-  name: z.string().trim().min(2, "Campus name must be at least 2 characters.").max(120, "Campus name must be under 120 characters."),
-  address: z.string().trim().max(300, "Address must be under 300 characters."),
-  centerLat: z.number().min(-90, "Latitude must be between -90 and 90.").max(90, "Latitude must be between -90 and 90."),
-  centerLng: z.number().min(-180, "Longitude must be between -180 and 180.").max(180, "Longitude must be between -180 and 180."),
-  rows: z.number().int().min(1, "Grid needs at least one row.").max(200, "Rows must be 200 or fewer."),
-  cols: z.number().int().min(1, "Grid needs at least one column.").max(200, "Columns must be 200 or fewer."),
-  sizeM: z.number().int().min(5, "Cell size must be between 5 m and 1000 m.").max(1000, "Cell size must be between 5 m and 1000 m."),
-}).refine((v) => v.rows * v.cols <= 4000, { message: "Grid too large — keep it under 4000 cells." });
+const campusSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Campus name must be at least 2 characters.")
+      .max(120, "Campus name must be under 120 characters."),
+    address: z.string().trim().max(300, "Address must be under 300 characters."),
+    centerLat: z
+      .number()
+      .min(-90, "Latitude must be between -90 and 90.")
+      .max(90, "Latitude must be between -90 and 90."),
+    centerLng: z
+      .number()
+      .min(-180, "Longitude must be between -180 and 180.")
+      .max(180, "Longitude must be between -180 and 180."),
+    rows: z
+      .number()
+      .int()
+      .min(1, "Grid needs at least one row.")
+      .max(200, "Rows must be 200 or fewer."),
+    cols: z
+      .number()
+      .int()
+      .min(1, "Grid needs at least one column.")
+      .max(200, "Columns must be 200 or fewer."),
+    sizeM: z
+      .number()
+      .int()
+      .min(5, "Cell size must be between 5 m and 1000 m.")
+      .max(1000, "Cell size must be between 5 m and 1000 m."),
+  })
+  .refine((v) => v.rows * v.cols <= 4000, {
+    message: "Grid too large — keep it under 4000 cells.",
+  });
 
 function CampusesPage() {
   const [campuses, setCampuses] = useState<Campus[]>([]);
@@ -74,8 +111,13 @@ function CampusesPage() {
   const [existing, setExisting] = useState<ExistingCell[]>([]);
   const [confirming, setConfirming] = useState(false);
 
-  const load = () => api<Campus[]>("/campus").then(setCampuses).catch((e) => setErr(e.message));
-  useEffect(() => { void load(); }, []);
+  const load = () =>
+    api<Campus[]>("/campus")
+      .then(setCampuses)
+      .catch((e) => setErr(e.message));
+  useEffect(() => {
+    void load();
+  }, []);
 
   const coverage = useMemo(() => gridCoverage(spec), [spec]);
   const cells = useMemo(() => (spec.rows * spec.cols <= 4000 ? buildGridCells(spec) : []), [spec]);
@@ -97,8 +139,12 @@ function CampusesPage() {
 
   function openPreview() {
     const v = validate();
-    if (v) { setErr(v); return; }
-    setErr(null); setMsg(null);
+    if (v) {
+      setErr(v);
+      return;
+    }
+    setErr(null);
+    setMsg(null);
     setConfirming(true);
   }
 
@@ -107,7 +153,11 @@ function CampusesPage() {
    * The database also enforces uniqueness on (campusId, geocode), so this is a
    * friendly pre-check that reports conflicts instead of failing the batch.
    */
-  async function insertCells(campusId: string, orgId: string | null, rows: ReturnType<typeof buildGridCells>) {
+  async function insertCells(
+    campusId: string,
+    orgId: string | null,
+    rows: ReturnType<typeof buildGridCells>,
+  ) {
     const { data: taken, error: takenErr } = await supabase
       .from("grids")
       .select("geocode")
@@ -133,10 +183,11 @@ function CampusesPage() {
     return { inserted: payload.length, skipped };
   }
 
-
   /** Create a brand new campus and seed its grid. */
   async function createCampus() {
-    setBusy(true); setErr(null); setMsg(null);
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
     try {
       const campus = await api<{ id: string }>("/campus", {
         method: "POST",
@@ -155,7 +206,8 @@ function CampusesPage() {
         `Created “${name.trim()}” with ${res.inserted} grid cells${res.skipped ? ` (${res.skipped} duplicate codes skipped)` : ""}. Publish it to make it visible to users.`,
       );
 
-      setName(""); setAddress("");
+      setName("");
+      setAddress("");
       setConfirming(false);
       await load();
     } catch (e: any) {
@@ -168,7 +220,9 @@ function CampusesPage() {
   /** Extend / resize the grid of an existing campus, preserving cell metadata. */
   async function applyExtension() {
     if (!editing || !plan) return;
-    setBusy(true); setErr(null); setMsg(null);
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
     try {
       // Versioned + audited campus update.
       await api(`/campus/${editing.id}`, {
@@ -183,7 +237,6 @@ function CampusesPage() {
           gridSizeM: spec.sizeM,
         }),
       });
-
 
       // Renumbered cells first go to a temporary geocode to dodge the unique index.
       for (const u of plan.updates) {
@@ -208,7 +261,13 @@ function CampusesPage() {
         if (error) throw new Error(error.message);
       }
       if (plan.orphans.length) {
-        const { error } = await supabase.from("grids").delete().in("id", plan.orphans.map((o) => o.id));
+        const { error } = await supabase
+          .from("grids")
+          .delete()
+          .in(
+            "id",
+            plan.orphans.map((o) => o.id),
+          );
         if (error) throw new Error(error.message);
       }
       const res = await insertCells(editing.id, auth.orgId, plan.inserts);
@@ -233,7 +292,8 @@ function CampusesPage() {
   }
 
   async function startEdit(c: Campus) {
-    setErr(null); setMsg(null);
+    setErr(null);
+    setMsg(null);
     setEditing(c);
     setName(c.name);
     setAddress(c.address ?? "");
@@ -250,18 +310,23 @@ function CampusesPage() {
   function cancelEdit() {
     setEditing(null);
     setExisting([]);
-    setName(""); setAddress("");
+    setName("");
+    setAddress("");
     setSpec(DEFAULT_SPEC);
   }
 
   /** Publish / unpublish: published campuses are readable by every visitor. Versioned + audited. */
   async function togglePublish(c: Campus) {
-    setErr(null); setMsg(null);
+    setErr(null);
+    setMsg(null);
     const next = !c.published;
     try {
       const row = await api<{ version: number }>(`/campus/${c.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ published: next, publishedAt: next ? new Date().toISOString() : null }),
+        body: JSON.stringify({
+          published: next,
+          publishedAt: next ? new Date().toISOString() : null,
+        }),
       });
       setMsg(
         next
@@ -274,14 +339,18 @@ function CampusesPage() {
     }
   }
 
-
   /** Stamp buildings and features with the grid cell they sit inside. */
   async function autoGeocode(c: Campus) {
-    setBusy(true); setErr(null); setMsg(null);
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
     try {
       const s: GridSpec = {
-        centerLat: c.centerLat, centerLng: c.centerLng,
-        rows: c.gridRows ?? 10, cols: c.gridCols ?? 10, sizeM: c.gridSizeM ?? 50,
+        centerLat: c.centerLat,
+        centerLng: c.centerLng,
+        rows: c.gridRows ?? 10,
+        cols: c.gridCols ?? 10,
+        sizeM: c.gridSizeM ?? 50,
       };
       const [b, f] = await Promise.all([
         supabase.from("buildings").select("id, lat, lng").eq("campusId", c.id),
@@ -290,18 +359,27 @@ function CampusesPage() {
       let n = 0;
       for (const row of b.data ?? []) {
         const code = geocodeAt(s, row.lat, row.lng);
-        await supabase.from("buildings").update({ geocode: code, campusGeocode: code } as never).eq("id", row.id);
+        await supabase
+          .from("buildings")
+          .update({ geocode: code, campusGeocode: code } as never)
+          .eq("id", row.id);
         if (code) n++;
       }
       for (const row of f.data ?? []) {
         const g = row.geojson as any;
         const geom = g?.geometry ?? g;
-        const first = geom?.type === "Point" ? geom.coordinates
-          : geom?.type === "Polygon" ? geom.coordinates?.[0]?.[0]
-          : geom?.coordinates?.[0];
+        const first =
+          geom?.type === "Point"
+            ? geom.coordinates
+            : geom?.type === "Polygon"
+              ? geom.coordinates?.[0]?.[0]
+              : geom?.coordinates?.[0];
         if (!Array.isArray(first)) continue;
         const code = geocodeAt(s, first[1], first[0]);
-        await supabase.from("features").update({ geocode: code } as never).eq("id", row.id);
+        await supabase
+          .from("features")
+          .update({ geocode: code } as never)
+          .eq("id", row.id);
         if (code) n++;
       }
       setMsg(`Auto-geocoded ${n} record(s) against ${c.name}'s grid.`);
@@ -313,28 +391,54 @@ function CampusesPage() {
   }
 
   function exportCells(fmt: "csv" | "geojson", label = name.trim() || "campus") {
-    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "campus";
+    const slug =
+      label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "campus";
     if (fmt === "csv") downloadText(`${slug}-grid.csv`, cellsToCsv(cells), "text/csv");
-    else downloadText(`${slug}-grid.geojson`, JSON.stringify(cellsToGeoJson(cells, label), null, 2), "application/geo+json");
+    else
+      downloadText(
+        `${slug}-grid.geojson`,
+        JSON.stringify(cellsToGeoJson(cells, label), null, 2),
+        "application/geo+json",
+      );
   }
 
   async function exportCampusCells(c: Campus, fmt: "csv" | "geojson") {
     try {
       const rows = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(c.id)}`);
       const s: GridSpec = {
-        centerLat: c.centerLat, centerLng: c.centerLng,
-        rows: c.gridRows ?? 10, cols: c.gridCols ?? 10, sizeM: c.gridSizeM ?? 50,
+        centerLat: c.centerLat,
+        centerLng: c.centerLng,
+        rows: c.gridRows ?? 10,
+        cols: c.gridCols ?? 10,
+        sizeM: c.gridSizeM ?? 50,
       };
       const built = buildGridCells(s);
       const byCode = new Map(built.map((x) => [x.geocode, x]));
-      const merged = rows.map((r) => byCode.get(r.geocode) ?? {
-        geocode: r.geocode, row: r.row, col: r.col,
-        centerLat: r.centerLat, centerLng: r.centerLng,
-        bounds: [[r.centerLat, r.centerLng], [r.centerLat, r.centerLng]] as [[number, number], [number, number]],
-      });
+      const merged = rows.map(
+        (r) =>
+          byCode.get(r.geocode) ?? {
+            geocode: r.geocode,
+            row: r.row,
+            col: r.col,
+            centerLat: r.centerLat,
+            centerLng: r.centerLng,
+            bounds: [
+              [r.centerLat, r.centerLng],
+              [r.centerLat, r.centerLng],
+            ] as [[number, number], [number, number]],
+          },
+      );
       const slug = c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
       if (fmt === "csv") downloadText(`${slug}-grid.csv`, cellsToCsv(merged), "text/csv");
-      else downloadText(`${slug}-grid.geojson`, JSON.stringify(cellsToGeoJson(merged, c.name), null, 2), "application/geo+json");
+      else
+        downloadText(
+          `${slug}-grid.geojson`,
+          JSON.stringify(cellsToGeoJson(merged, c.name), null, 2),
+          "application/geo+json",
+        );
     } catch (e: any) {
       setErr(e.message);
     }
@@ -345,8 +449,8 @@ function CampusesPage() {
       <div>
         <h2 className="text-xl font-semibold">Campuses</h2>
         <p className="text-sm text-muted-foreground">
-          Define a campus, drag the grid to cover the area, preview the cells before seeding, then publish it so users
-          see the grid, buildings and map-editor features.
+          Define a campus, drag the grid to cover the area, preview the cells before seeding, then
+          publish it so users see the grid, buildings and map-editor features.
         </p>
       </div>
 
@@ -357,84 +461,155 @@ function CampusesPage() {
         <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
           {editing && (
             <div className="flex items-center justify-between rounded-md bg-secondary/50 px-2 py-1.5 text-xs">
-              <span>Extending <strong>{editing.name}</strong></span>
-              <button onClick={cancelEdit} className="text-primary hover:underline">Cancel</button>
+              <span>
+                Extending <strong>{editing.name}</strong>
+              </span>
+              <button onClick={cancelEdit} className="text-primary hover:underline">
+                Cancel
+              </button>
             </div>
           )}
           <label className="block">
             <span className="text-muted-foreground">Campus name</span>
-            <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)}
+            <input
+              value={name}
+              maxLength={120}
+              onChange={(e) => setName(e.target.value)}
               placeholder="University of Uyo — Main Campus"
-              className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+              className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+            />
           </label>
           <label className="block">
             <span className="text-muted-foreground">Base address</span>
-            <textarea value={address} maxLength={300} rows={2} onChange={(e) => setAddress(e.target.value)}
+            <textarea
+              value={address}
+              maxLength={300}
+              rows={2}
+              onChange={(e) => setAddress(e.target.value)}
               placeholder="2XRG+CRM, Uyo 520101, Akwa Ibom, Nigeria"
-              className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+              className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+            />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="text-muted-foreground">Centroid lat</span>
-              <input type="number" step="0.000001" value={spec.centerLat}
-                onChange={(e) => setSpec({ ...spec, centerLat: num(e.target.value, spec.centerLat) })}
-                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+              <input
+                type="number"
+                step="0.000001"
+                value={spec.centerLat}
+                onChange={(e) =>
+                  setSpec({ ...spec, centerLat: num(e.target.value, spec.centerLat) })
+                }
+                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+              />
             </label>
             <label className="block">
               <span className="text-muted-foreground">Centroid lng</span>
-              <input type="number" step="0.000001" value={spec.centerLng}
-                onChange={(e) => setSpec({ ...spec, centerLng: num(e.target.value, spec.centerLng) })}
-                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+              <input
+                type="number"
+                step="0.000001"
+                value={spec.centerLng}
+                onChange={(e) =>
+                  setSpec({ ...spec, centerLng: num(e.target.value, spec.centerLng) })
+                }
+                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+              />
             </label>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <label className="block">
               <span className="text-muted-foreground">Rows</span>
-              <input type="number" min={1} value={spec.rows}
-                onChange={(e) => setSpec({ ...spec, rows: Math.max(1, Math.round(num(e.target.value, spec.rows))) })}
-                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+              <input
+                type="number"
+                min={1}
+                value={spec.rows}
+                onChange={(e) =>
+                  setSpec({
+                    ...spec,
+                    rows: Math.max(1, Math.round(num(e.target.value, spec.rows))),
+                  })
+                }
+                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+              />
             </label>
             <label className="block">
               <span className="text-muted-foreground">Cols</span>
-              <input type="number" min={1} value={spec.cols}
-                onChange={(e) => setSpec({ ...spec, cols: Math.max(1, Math.round(num(e.target.value, spec.cols))) })}
-                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+              <input
+                type="number"
+                min={1}
+                value={spec.cols}
+                onChange={(e) =>
+                  setSpec({
+                    ...spec,
+                    cols: Math.max(1, Math.round(num(e.target.value, spec.cols))),
+                  })
+                }
+                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+              />
             </label>
             <label className="block">
               <span className="text-muted-foreground">Cell (m)</span>
-              <input type="number" min={5} max={1000} value={spec.sizeM}
-                onChange={(e) => setSpec({ ...spec, sizeM: Math.max(5, Math.round(num(e.target.value, spec.sizeM))) })}
-                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5" />
+              <input
+                type="number"
+                min={5}
+                max={1000}
+                value={spec.sizeM}
+                onChange={(e) =>
+                  setSpec({
+                    ...spec,
+                    sizeM: Math.max(5, Math.round(num(e.target.value, spec.sizeM))),
+                  })
+                }
+                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5"
+              />
             </label>
           </div>
           <p className="text-xs text-muted-foreground">
-            {cellCount} cells · {coverage.widthM} m × {coverage.heightM} m coverage (SQ1–SQ{cellCount})
+            {cellCount} cells · {coverage.widthM} m × {coverage.heightM} m coverage (SQ1–SQ
+            {cellCount})
           </p>
 
           {editing && plan && (
             <p className="rounded-md bg-secondary/40 p-2 text-xs text-muted-foreground">
-              Extension plan: <strong className="text-foreground">{plan.inserts.length}</strong> new ·{" "}
-              <strong className="text-foreground">{plan.updates.length}</strong> renumbered ·{" "}
+              Extension plan: <strong className="text-foreground">{plan.inserts.length}</strong> new
+              · <strong className="text-foreground">{plan.updates.length}</strong> renumbered ·{" "}
               <strong className="text-foreground">{plan.orphans.length}</strong> dropped ·{" "}
               {plan.unchanged} unchanged
             </p>
           )}
 
-          <button onClick={openPreview} disabled={busy}
-            className="w-full rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-60">
+          <button
+            onClick={openPreview}
+            disabled={busy}
+            className="w-full rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-60"
+          >
             {editing ? "Preview grid extension" : "Preview & seed grid"}
           </button>
 
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => exportCells("csv")}
-              className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted">Export CSV</button>
-            <button onClick={() => exportCells("geojson")}
-              className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted">Export GeoJSON</button>
+            <button
+              onClick={() => exportCells("csv")}
+              className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+            >
+              Export CSV
+            </button>
+            <button
+              onClick={() => exportCells("geojson")}
+              className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+            >
+              Export GeoJSON
+            </button>
           </div>
         </div>
 
         <div className="h-[460px] overflow-hidden rounded-xl border border-border">
-          <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading map…</div>}>
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                Loading map…
+              </div>
+            }
+          >
             <GridAreaPicker spec={spec} onChange={setSpec} />
           </Suspense>
         </div>
@@ -442,7 +617,11 @@ function CampusesPage() {
 
       {/* Preview & confirm */}
       {confirming && (
-        <div className="fixed inset-0 z-[3000] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-[3000] grid place-items-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
           <div className="w-full max-w-lg space-y-3 rounded-xl border border-border bg-card p-5 text-sm shadow-xl">
             <h3 className="text-base font-semibold">
               {editing ? `Extend ${editing.name}` : `Seed “${name.trim()}”`}
@@ -451,28 +630,54 @@ function CampusesPage() {
               <Info label="Cells" value={String(cellCount)} />
               <Info label="Coverage" value={`${coverage.widthM} m × ${coverage.heightM} m`} />
               <Info label="Cell size" value={`${spec.sizeM} m`} />
-              <Info label="Centroid" value={`${spec.centerLat.toFixed(6)}, ${spec.centerLng.toFixed(6)}`} />
+              <Info
+                label="Centroid"
+                value={`${spec.centerLat.toFixed(6)}, ${spec.centerLng.toFixed(6)}`}
+              />
               <Info label="Codes" value={`SQ1 – SQ${cellCount}`} />
               <Info label="Address" value={address.trim() || "—"} />
             </div>
             {editing && plan && (
               <div className="rounded-md border border-border bg-background/50 p-2 text-xs">
-                <div>Adding <strong>{plan.inserts.length}</strong> new cells</div>
-                <div>Renumbering <strong>{plan.updates.length}</strong> existing cells (labels and notes are kept)</div>
-                <div>Removing <strong>{plan.orphans.length}</strong> cells now outside the area</div>
+                <div>
+                  Adding <strong>{plan.inserts.length}</strong> new cells
+                </div>
+                <div>
+                  Renumbering <strong>{plan.updates.length}</strong> existing cells (labels and
+                  notes are kept)
+                </div>
+                <div>
+                  Removing <strong>{plan.orphans.length}</strong> cells now outside the area
+                </div>
               </div>
             )}
             <div className="max-h-40 overflow-auto rounded-md border border-border bg-background/50 p-2 font-mono text-[11px]">
               {cells.slice(0, 40).map((c) => (
-                <div key={c.geocode}>{c.geocode} · r{c.row + 1}c{c.col + 1} · {c.centerLat.toFixed(6)}, {c.centerLng.toFixed(6)}</div>
+                <div key={c.geocode}>
+                  {c.geocode} · r{c.row + 1}c{c.col + 1} · {c.centerLat.toFixed(6)},{" "}
+                  {c.centerLng.toFixed(6)}
+                </div>
               ))}
               {cells.length > 40 && <div className="opacity-60">…and {cells.length - 40} more</div>}
             </div>
             <div className="flex flex-wrap justify-end gap-2">
-              <button onClick={() => exportCells("csv")} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted">Export CSV</button>
-              <button onClick={() => setConfirming(false)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted">Cancel</button>
-              <button onClick={editing ? applyExtension : createCampus} disabled={busy}
-                className="rounded-md bg-primary px-4 py-1.5 text-xs text-primary-foreground disabled:opacity-60">
+              <button
+                onClick={() => exportCells("csv")}
+                className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+              >
+                Export CSV
+              </button>
+              <button
+                onClick={() => setConfirming(false)}
+                className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={editing ? applyExtension : createCampus}
+                disabled={busy}
+                className="rounded-md bg-primary px-4 py-1.5 text-xs text-primary-foreground disabled:opacity-60"
+              >
                 {busy ? "Working…" : editing ? "Confirm extension" : "Confirm & seed"}
               </button>
             </div>
@@ -501,10 +706,12 @@ function CampusesPage() {
                   {c.centerLat.toFixed(6)}, {c.centerLng.toFixed(6)}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {(c.gridRows ?? 10)}×{(c.gridCols ?? 10)} @ {(c.gridSizeM ?? 50)}m
+                  {c.gridRows ?? 10}×{c.gridCols ?? 10} @ {c.gridSizeM ?? 50}m
                 </td>
                 <td className="px-3 py-2">
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] ${c.published ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] ${c.published ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
+                  >
                     {c.published ? "Published" : "Draft"}
                   </span>
                   <div className="mt-1 text-[10px] text-muted-foreground">
@@ -515,19 +722,40 @@ function CampusesPage() {
 
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap justify-end gap-2 text-xs">
-                    <button onClick={() => startEdit(c)} className="text-primary hover:underline">Extend grid</button>
-                    <button onClick={() => togglePublish(c)} className="text-primary hover:underline">
+                    <button onClick={() => startEdit(c)} className="text-primary hover:underline">
+                      Extend grid
+                    </button>
+                    <button
+                      onClick={() => togglePublish(c)}
+                      className="text-primary hover:underline"
+                    >
                       {c.published ? "Unpublish" : "Publish"}
                     </button>
-                    <button onClick={() => autoGeocode(c)} className="text-primary hover:underline">Auto-geocode</button>
-                    <button onClick={() => exportCampusCells(c, "csv")} className="text-primary hover:underline">CSV</button>
-                    <button onClick={() => exportCampusCells(c, "geojson")} className="text-primary hover:underline">GeoJSON</button>
+                    <button onClick={() => autoGeocode(c)} className="text-primary hover:underline">
+                      Auto-geocode
+                    </button>
+                    <button
+                      onClick={() => exportCampusCells(c, "csv")}
+                      className="text-primary hover:underline"
+                    >
+                      CSV
+                    </button>
+                    <button
+                      onClick={() => exportCampusCells(c, "geojson")}
+                      className="text-primary hover:underline"
+                    >
+                      GeoJSON
+                    </button>
                   </div>
                 </td>
               </tr>
             ))}
             {campuses.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No campuses yet.</td></tr>
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
+                  No campuses yet.
+                </td>
+              </tr>
             )}
           </tbody>
         </table>

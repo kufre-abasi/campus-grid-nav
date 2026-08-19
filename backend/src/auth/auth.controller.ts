@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Post,
-  Req,
-  Res,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { Request, Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -16,7 +8,9 @@ import { LoginDto, RefreshDto, RegisterDto } from './dto';
 import { Public } from '../common/public.decorator';
 import { CurrentUser, AuthUser } from '../common/current-user.decorator';
 
-class SwitchOrgDto { @IsString() orgId!: string; }
+class SwitchOrgDto {
+  @IsString() orgId!: string;
+}
 
 @ApiTags('auth')
 @Controller('auth')
@@ -64,7 +58,9 @@ export class AuthController {
   @Public()
   @UseGuards(AuthGuard('google'))
   @Get('google')
-  google() { /* redirect handled by passport */ }
+  google() {
+    /* redirect handled by passport */
+  }
 
   @Public()
   @UseGuards(AuthGuard('google'))

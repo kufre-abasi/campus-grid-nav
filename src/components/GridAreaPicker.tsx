@@ -51,10 +51,7 @@ function ClickToPlace({ spec, onChange }: Props) {
 /** Interactive grid placement: drag to move, drag the corner to resize. */
 export default function GridAreaPicker({ spec, theme = "light", onChange }: Props) {
   const bounds = useMemo(() => gridBounds(spec), [spec]);
-  const cells = useMemo(
-    () => (spec.rows * spec.cols <= 1200 ? buildGridCells(spec) : []),
-    [spec],
-  );
+  const cells = useMemo(() => (spec.rows * spec.cols <= 1200 ? buildGridCells(spec) : []), [spec]);
 
   const [basemap, setBasemap] = useState<BasemapId>("default");
   const base = getBasemap(basemap);
@@ -70,63 +67,77 @@ export default function GridAreaPicker({ spec, theme = "light", onChange }: Prop
 
   return (
     <div className="relative h-full w-full">
-    <BasemapPicker value={basemap} onChange={setBasemap} floating />
-    <MapContainer
-      center={[spec.centerLat, spec.centerLng]}
-      zoom={16}
-      className="h-full w-full"
-      scrollWheelZoom
-    >
-      <TileLayer key={base.id} url={tiles} attribution={base.attribution} subdomains={base.subdomains ?? "abcd"} maxZoom={base.maxZoom ?? 20} />
-      {base.overlayUrl && <TileLayer url={base.overlayUrl} subdomains="abcd" maxZoom={base.maxZoom ?? 20} />}
-      <Recenter spec={spec} />
-      <ClickToPlace spec={spec} onChange={onChange} />
-
-      <Rectangle
-        bounds={bounds}
-        pathOptions={{ color: gridColor, weight: 2, fillOpacity: 0.08 }}
-      />
-      {cells.map((c) => (
-        <Rectangle
-          key={c.geocode}
-          bounds={c.bounds}
-          pathOptions={{ color: gridColor, weight: 0.5, opacity: 0.5, fillOpacity: 0 }}
+      <BasemapPicker value={basemap} onChange={setBasemap} floating />
+      <MapContainer
+        center={[spec.centerLat, spec.centerLng]}
+        zoom={16}
+        className="h-full w-full"
+        scrollWheelZoom
+      >
+        <TileLayer
+          key={base.id}
+          url={tiles}
+          attribution={base.attribution}
+          subdomains={base.subdomains ?? "abcd"}
+          maxZoom={base.maxZoom ?? 20}
         />
-      ))}
+        {base.overlayUrl && (
+          <TileLayer url={base.overlayUrl} subdomains="abcd" maxZoom={base.maxZoom ?? 20} />
+        )}
+        <Recenter spec={spec} />
+        <ClickToPlace spec={spec} onChange={onChange} />
 
-      {/* Move handle (grid centre) */}
-      <Marker
-        position={[spec.centerLat, spec.centerLng]}
-        icon={handleIcon("✥")}
-        draggable
-        eventHandlers={{
-          drag: (e) => {
-            const { lat, lng } = (e.target as L.Marker).getLatLng();
-            onChange({ ...spec, centerLat: lat, centerLng: lng });
-          },
-        }}
-      />
+        <Rectangle
+          bounds={bounds}
+          pathOptions={{ color: gridColor, weight: 2, fillOpacity: 0.08 }}
+        />
+        {cells.map((c) => (
+          <Rectangle
+            key={c.geocode}
+            bounds={c.bounds}
+            pathOptions={{ color: gridColor, weight: 0.5, opacity: 0.5, fillOpacity: 0 }}
+          />
+        ))}
 
-      {/* Resize handle (north-east corner) */}
-      <Marker
-        position={[north, east]}
-        icon={handleIcon("⤡")}
-        draggable
-        eventHandlers={{
-          drag: (e) => {
-            const { lat, lng } = (e.target as L.Marker).getLatLng();
-            const next = specFromBounds(
-              [
-                [Math.min(south, lat), Math.min(west, lng)],
-                [Math.max(south, lat), Math.max(west, lng)],
-              ],
-              spec.sizeM,
-            );
-            onChange({ ...spec, rows: next.rows, cols: next.cols, centerLat: next.centerLat, centerLng: next.centerLng });
-          },
-        }}
-      />
-    </MapContainer>
+        {/* Move handle (grid centre) */}
+        <Marker
+          position={[spec.centerLat, spec.centerLng]}
+          icon={handleIcon("✥")}
+          draggable
+          eventHandlers={{
+            drag: (e) => {
+              const { lat, lng } = (e.target as L.Marker).getLatLng();
+              onChange({ ...spec, centerLat: lat, centerLng: lng });
+            },
+          }}
+        />
+
+        {/* Resize handle (north-east corner) */}
+        <Marker
+          position={[north, east]}
+          icon={handleIcon("⤡")}
+          draggable
+          eventHandlers={{
+            drag: (e) => {
+              const { lat, lng } = (e.target as L.Marker).getLatLng();
+              const next = specFromBounds(
+                [
+                  [Math.min(south, lat), Math.min(west, lng)],
+                  [Math.max(south, lat), Math.max(west, lng)],
+                ],
+                spec.sizeM,
+              );
+              onChange({
+                ...spec,
+                rows: next.rows,
+                cols: next.cols,
+                centerLat: next.centerLat,
+                centerLng: next.centerLng,
+              });
+            },
+          }}
+        />
+      </MapContainer>
     </div>
   );
 }

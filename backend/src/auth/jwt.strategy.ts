@@ -34,7 +34,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       const m = await this.prisma.membership.findUnique({
         where: { orgId_userId: { orgId: headerOrg, userId: user.id } },
       });
-      if (m) { orgId = m.orgId; orgRole = m.role; }
+      if (m) {
+        orgId = m.orgId;
+        orgRole = m.role;
+      }
     }
     return { id: user.id, email: user.email, role: user.role, orgId, orgRole };
   }

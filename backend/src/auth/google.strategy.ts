@@ -9,8 +9,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       clientID: process.env.GOOGLE_CLIENT_ID ?? 'missing',
       clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? 'missing',
       callbackURL:
-        process.env.GOOGLE_CALLBACK_URL ??
-        'http://localhost:3001/api/v1/auth/google/callback',
+        process.env.GOOGLE_CALLBACK_URL ?? 'http://localhost:3001/api/v1/auth/google/callback',
       scope: ['email', 'profile'],
     });
   }
