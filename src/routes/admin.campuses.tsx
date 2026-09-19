@@ -14,6 +14,7 @@ import {
   type GridSpec,
   type ExistingCell,
 } from "@/lib/grid-builder";
+import { backfillCampus, clearSpecCache } from "@/lib/auto-geocode";
 
 const GridAreaPicker = lazy(() => import("@/components/GridAreaPicker"));
 
