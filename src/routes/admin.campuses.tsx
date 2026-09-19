@@ -7,7 +7,6 @@ import {
   buildGridCells,
   gridCoverage,
   planGridExtension,
-  geocodeAt,
   cellsToCsv,
   cellsToGeoJson,
   downloadText,
