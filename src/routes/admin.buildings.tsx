@@ -295,6 +295,7 @@ function BuildingsPage() {
               <th className="px-3 py-2 text-left">Category</th>
               <th className="px-3 py-2 text-right">Lat</th>
               <th className="px-3 py-2 text-right">Lng</th>
+              <th className="px-3 py-2 text-left">Cell (auto)</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
