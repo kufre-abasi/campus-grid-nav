@@ -123,7 +123,12 @@ export function usePublishedCampus(): PublishedData {
     setLoading(true);
     (async () => {
       const [g, b, f] = await Promise.all([
-        supabase.from("grids").select("*").eq("campusId", campus.id).order("row").order("col"),
+        supabase
+          .from("grids")
+          .select('id, "campusId", geocode, row, col, "centerLat", "centerLng"')
+          .eq("campusId", campus.id)
+          .order("row")
+          .order("col"),
         supabase.from("buildings").select("*").eq("campusId", campus.id).order("name"),
         supabase.from("features").select("*").eq("campusId", campus.id),
       ]);
