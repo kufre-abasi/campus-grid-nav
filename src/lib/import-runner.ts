@@ -192,6 +192,10 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
           if (!["POINT", "LINE", "LINESTRING", "POLYGON"].includes(type))
             throw new Error("type must be POINT, LINE or POLYGON");
           const geojson = wktToGeoJson(String(r.geometryWKT ?? ""));
+          const c = featureCentroid(geojson);
+          const auto = c
+            ? await assignGridCell(campusId, c.lat, c.lng)
+            : { geocode: null as string | null };
           const { error } = await supabase.from("features").insert({
             orgId,
             campusId,
@@ -199,6 +203,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             name: String(r.name ?? "") || "Untitled",
             category: String(r.category ?? "") || undefined,
             geojson: geojson as never,
+            geocode: auto.geocode,
             createdBy: userId,
           });
           if (error) throw new Error(error.message);
