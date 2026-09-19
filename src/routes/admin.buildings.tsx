@@ -366,6 +366,15 @@ function BuildingsPage() {
                       b.lng.toFixed(5)
                     )}
                   </td>
+                  <td className="px-3 py-2">
+                    {b.geocode ? (
+                      <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs text-primary">
+                        {b.geocode}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Off-grid</span>
+                    )}
+                  </td>
                   <td className="px-3 py-2 text-right">
                     {isE ? (
                       <div className="inline-flex gap-1">
