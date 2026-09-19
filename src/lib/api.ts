@@ -428,26 +428,41 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
     }
     if (seg.length === 1 && method === "POST") {
       const userId = await currentUserId();
+      const b = body as Record<string, unknown>;
+      const auto = await geocodeFeaturePatch(b.campusId as string, b.geojson);
       const row = unwrap(
         await supabase
           .from("features")
-          .insert({ ...body, orgId, createdBy: userId } as never)
+          .insert({ ...body, ...(auto ?? {}), orgId, createdBy: userId } as never)
           .select("*")
           .single(),
       ) as { id: string };
-      await logAudit(orgId, "feature.create", "feature", row.id, body);
+      await logAudit(orgId, "feature.create", "feature", row.id, { ...body, ...(auto ?? {}) });
       return row as T;
     }
     if (seg.length === 2 && method === "PATCH") {
+      const b = body as Record<string, unknown>;
+      let auto: Awaited<ReturnType<typeof geocodeFeaturePatch>> = null;
+      if (b.geojson !== undefined || b.campusId !== undefined) {
+        const { data: cur } = await supabase
+          .from("features")
+          .select('"campusId", geojson')
+          .eq("id", seg[1])
+          .maybeSingle();
+        auto = await geocodeFeaturePatch(
+          (b.campusId as string) ?? cur?.campusId,
+          b.geojson ?? cur?.geojson,
+        );
+      }
       const row = unwrap(
         await supabase
           .from("features")
-          .update({ ...body, updatedAt: new Date().toISOString() })
+          .update({ ...body, ...(auto ?? {}), updatedAt: new Date().toISOString() })
           .eq("id", seg[1])
           .select("*")
           .single(),
       );
-      await logAudit(orgId, "feature.update", "feature", seg[1], body);
+      await logAudit(orgId, "feature.update", "feature", seg[1], { ...body, ...(auto ?? {}) });
       return row as T;
     }
     if (seg.length === 2 && method === "DELETE") {
