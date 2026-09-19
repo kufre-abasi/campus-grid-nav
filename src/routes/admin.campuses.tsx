@@ -7,13 +7,13 @@ import {
   buildGridCells,
   gridCoverage,
   planGridExtension,
-  geocodeAt,
   cellsToCsv,
   cellsToGeoJson,
   downloadText,
   type GridSpec,
   type ExistingCell,
 } from "@/lib/grid-builder";
+import { backfillCampus, clearSpecCache } from "@/lib/auto-geocode";
 
 const GridAreaPicker = lazy(() => import("@/components/GridAreaPicker"));
 
@@ -277,6 +277,9 @@ function CampusesPage() {
       );
 
       setConfirming(false);
+      // Grid geometry changed — re-assign every record to its new cell.
+      clearSpecCache(editing.id);
+      await backfillCampus(editing.id);
       await loadExisting(editing.id);
       await load();
     } catch (e: any) {
@@ -339,50 +342,23 @@ function CampusesPage() {
     }
   }
 
-  /** Stamp buildings and features with the grid cell they sit inside. */
+  /**
+   * Re-run automatic cell assignment across a campus: every building and
+   * feature is stamped with the cell it sits in, and any cell that holds data
+   * but has no row yet is created.
+   */
   async function autoGeocode(c: Campus) {
     setBusy(true);
     setErr(null);
     setMsg(null);
     try {
-      const s: GridSpec = {
-        centerLat: c.centerLat,
-        centerLng: c.centerLng,
-        rows: c.gridRows ?? 10,
-        cols: c.gridCols ?? 10,
-        sizeM: c.gridSizeM ?? 50,
-      };
-      const [b, f] = await Promise.all([
-        supabase.from("buildings").select("id, lat, lng").eq("campusId", c.id),
-        supabase.from("features").select("id, geojson").eq("campusId", c.id),
-      ]);
-      let n = 0;
-      for (const row of b.data ?? []) {
-        const code = geocodeAt(s, row.lat, row.lng);
-        await supabase
-          .from("buildings")
-          .update({ geocode: code, campusGeocode: code } as never)
-          .eq("id", row.id);
-        if (code) n++;
-      }
-      for (const row of f.data ?? []) {
-        const g = row.geojson as any;
-        const geom = g?.geometry ?? g;
-        const first =
-          geom?.type === "Point"
-            ? geom.coordinates
-            : geom?.type === "Polygon"
-              ? geom.coordinates?.[0]?.[0]
-              : geom?.coordinates?.[0];
-        if (!Array.isArray(first)) continue;
-        const code = geocodeAt(s, first[1], first[0]);
-        await supabase
-          .from("features")
-          .update({ geocode: code } as never)
-          .eq("id", row.id);
-        if (code) n++;
-      }
-      setMsg(`Auto-geocoded ${n} record(s) against ${c.name}'s grid.`);
+      clearSpecCache(c.id);
+      const res = await backfillCampus(c.id);
+      setMsg(
+        `${c.name}: ${res.assigned} record(s) auto-assigned, ${res.cellsCreated} new cell(s) created` +
+          (res.offGrid ? `, ${res.offGrid} outside the grid area.` : "."),
+      );
+      await load();
     } catch (e: any) {
       setErr(e.message);
     } finally {
@@ -731,8 +707,12 @@ function CampusesPage() {
                     >
                       {c.published ? "Unpublish" : "Publish"}
                     </button>
-                    <button onClick={() => autoGeocode(c)} className="text-primary hover:underline">
-                      Auto-geocode
+                    <button
+                      onClick={() => autoGeocode(c)}
+                      className="text-primary hover:underline"
+                      title="Re-assign every building and feature to its grid cell"
+                    >
+                      Auto-assign cells
                     </button>
                     <button
                       onClick={() => exportCampusCells(c, "csv")}

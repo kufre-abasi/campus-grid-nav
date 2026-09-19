@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
+import { assignGridCell, featureCentroid } from "@/lib/auto-geocode";
 
 export type ImportKind = "GRIDS" | "BUILDINGS" | "FEATURES";
 
@@ -151,6 +152,9 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
           if (lat === null || lat < -90 || lat > 90) throw new Error("lat is invalid");
           if (lng === null || lng < -180 || lng > 180) throw new Error("lng is invalid");
 
+          // Grid cell is assigned automatically from the coordinate.
+          const auto = await assignGridCell(campusId, lat, lng);
+
           const payload = {
             orgId,
             campusId,
@@ -159,6 +163,8 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             lat,
             lng,
             description: String(r.description ?? "") || undefined,
+            geocode: auto.geocode,
+            campusGeocode: auto.geocode,
           };
 
           const { data: existing } = await supabase
@@ -187,6 +193,10 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
           if (!["POINT", "LINE", "LINESTRING", "POLYGON"].includes(type))
             throw new Error("type must be POINT, LINE or POLYGON");
           const geojson = wktToGeoJson(String(r.geometryWKT ?? ""));
+          const c = featureCentroid(geojson);
+          const auto = c
+            ? await assignGridCell(campusId, c.lat, c.lng)
+            : { geocode: null as string | null };
           const { error } = await supabase.from("features").insert({
             orgId,
             campusId,
@@ -194,6 +204,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             name: String(r.name ?? "") || "Untitled",
             category: String(r.category ?? "") || undefined,
             geojson: geojson as never,
+            geocode: auto.geocode,
             createdBy: userId,
           });
           if (error) throw new Error(error.message);

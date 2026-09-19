@@ -1,0 +1,206 @@
+/**
+ * Automatic grid-cell assignment.
+ *
+ * Admins only feed coordinates (typed in, drawn on the map, or uploaded in a
+ * spreadsheet). Every write of a building or feature runs through here, which:
+ *   1. loads the campus grid spec (centre + rows/cols/cell size),
+ *   2. works out which SQ cell the coordinate falls into,
+ *   3. makes sure that cell exists as a row in `grids` (created on demand),
+ *   4. returns the geocode so it can be stamped on the record.
+ */
+
+import { supabase } from "@/integrations/supabase/client";
+import { buildGridCells, cellDegrees, geocodeAt, gridBounds, type GridSpec } from "./grid-builder";
+
+export interface CampusSpec extends GridSpec {
+  id: string;
+  orgId: string;
+  name: string;
+}
+
+const cache = new Map<string, { spec: CampusSpec; at: number }>();
+const TTL = 60_000;
+
+/** Forget cached specs (call after the grid is resized/extended). */
+export function clearSpecCache(campusId?: string) {
+  if (campusId) cache.delete(campusId);
+  else cache.clear();
+}
+
+export async function getCampusSpec(campusId: string): Promise<CampusSpec | null> {
+  const hit = cache.get(campusId);
+  if (hit && Date.now() - hit.at < TTL) return hit.spec;
+  const { data } = await supabase
+    .from("campuses")
+    .select('id, "orgId", name, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM"')
+    .eq("id", campusId)
+    .maybeSingle();
+  if (!data) return null;
+  const spec: CampusSpec = {
+    id: data.id,
+    orgId: data.orgId,
+    name: data.name,
+    centerLat: data.centerLat,
+    centerLng: data.centerLng,
+    rows: data.gridRows ?? 10,
+    cols: data.gridCols ?? 10,
+    sizeM: data.gridSizeM ?? 50,
+  };
+  cache.set(campusId, { spec, at: Date.now() });
+  return spec;
+}
+
+/** Best-effort centroid of any GeoJSON geometry (or Feature wrapper). */
+export function featureCentroid(geojson: unknown): { lat: number; lng: number } | null {
+  const g = geojson as any;
+  const geom = g?.geometry ?? g;
+  if (!geom?.type) return null;
+  const pts: number[][] = [];
+  const walk = (c: any) => {
+    if (!Array.isArray(c)) return;
+    if (typeof c[0] === "number" && typeof c[1] === "number") pts.push(c as number[]);
+    else c.forEach(walk);
+  };
+  walk(geom.coordinates);
+  if (!pts.length) return null;
+  const lng = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const lat = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  return { lat, lng };
+}
+
+export interface Assignment {
+  geocode: string | null;
+  /** True when the grid row for this cell had to be created. */
+  createdCell: boolean;
+  /** True when the coordinate sits outside the campus grid. */
+  offGrid: boolean;
+}
+
+/**
+ * Resolve the grid cell for a coordinate and make sure it exists in `grids`.
+ * Off-grid coordinates are allowed — they simply get no geocode.
+ */
+export async function assignGridCell(
+  campusId: string,
+  lat: number,
+  lng: number,
+  opts: { createMissing?: boolean } = {},
+): Promise<Assignment> {
+  const spec = await getCampusSpec(campusId);
+  if (!spec || !Number.isFinite(lat) || !Number.isFinite(lng))
+    return { geocode: null, createdCell: false, offGrid: true };
+
+  const geocode = geocodeAt(spec, lat, lng);
+  if (!geocode) return { geocode: null, createdCell: false, offGrid: true };
+  if (opts.createMissing === false) return { geocode, createdCell: false, offGrid: false };
+
+  const { data: existing } = await supabase
+    .from("grids")
+    .select("id")
+    .eq("campusId", campusId)
+    .eq("geocode", geocode)
+    .maybeSingle();
+  if (existing) return { geocode, createdCell: false, offGrid: false };
+
+  const { dLat, dLng } = cellDegrees(spec);
+  const [[south, west]] = gridBounds(spec);
+  const row = Math.floor((lat - south) / dLat);
+  const col = Math.floor((lng - west) / dLng);
+  const { error } = await supabase.from("grids").insert({
+    orgId: spec.orgId,
+    campusId,
+    geocode,
+    row,
+    col,
+    centerLat: south + row * dLat + dLat / 2,
+    centerLng: west + col * dLng + dLng / 2,
+  } as never);
+  // A parallel write may have created it first — that's fine.
+  return { geocode, createdCell: !error, offGrid: false };
+}
+
+/** Assign a cell for a building payload (returns fields to merge into the row). */
+export async function geocodeBuildingPatch(
+  campusId: string | undefined,
+  lat: unknown,
+  lng: unknown,
+): Promise<{ geocode: string | null; campusGeocode: string | null } | null> {
+  if (!campusId || typeof lat !== "number" || typeof lng !== "number") return null;
+  const { geocode } = await assignGridCell(campusId, lat, lng);
+  return { geocode, campusGeocode: geocode };
+}
+
+/** Assign a cell for a feature payload from its geometry. */
+export async function geocodeFeaturePatch(
+  campusId: string | undefined,
+  geojson: unknown,
+): Promise<{ geocode: string | null } | null> {
+  if (!campusId || !geojson) return null;
+  const c = featureCentroid(geojson);
+  if (!c) return null;
+  const { geocode } = await assignGridCell(campusId, c.lat, c.lng);
+  return { geocode };
+}
+
+/**
+ * Backfill every building and feature of a campus and materialise any grid
+ * cells that hold data. Used by the "Auto-assign grid cells" admin action.
+ */
+export async function backfillCampus(campusId: string) {
+  const spec = await getCampusSpec(campusId);
+  if (!spec) throw new Error("Campus not found");
+
+  const [b, f, g] = await Promise.all([
+    supabase.from("buildings").select("id, lat, lng").eq("campusId", campusId),
+    supabase.from("features").select("id, geojson").eq("campusId", campusId),
+    supabase.from("grids").select("geocode").eq("campusId", campusId),
+  ]);
+
+  const have = new Set((g.data ?? []).map((r) => r.geocode));
+  const all = buildGridCells(spec);
+  const byCode = new Map(all.map((c) => [c.geocode, c]));
+  const needed = new Set<string>();
+  let assigned = 0;
+  let offGrid = 0;
+
+  for (const row of b.data ?? []) {
+    const code = geocodeAt(spec, row.lat, row.lng);
+    if (code) {
+      needed.add(code);
+      assigned++;
+    } else offGrid++;
+    await supabase
+      .from("buildings")
+      .update({ geocode: code, campusGeocode: code } as never)
+      .eq("id", row.id);
+  }
+  for (const row of f.data ?? []) {
+    const c = featureCentroid(row.geojson);
+    const code = c ? geocodeAt(spec, c.lat, c.lng) : null;
+    if (code) {
+      needed.add(code);
+      assigned++;
+    } else offGrid++;
+    await supabase
+      .from("features")
+      .update({ geocode: code } as never)
+      .eq("id", row.id);
+  }
+
+  const missing = [...needed].filter((c) => !have.has(c)).map((c) => byCode.get(c)!);
+  if (missing.length) {
+    await supabase.from("grids").insert(
+      missing.map((c) => ({
+        orgId: spec.orgId,
+        campusId,
+        geocode: c.geocode,
+        row: c.row,
+        col: c.col,
+        centerLat: c.centerLat,
+        centerLng: c.centerLng,
+      })) as never,
+    );
+  }
+
+  return { assigned, offGrid, cellsCreated: missing.length };
+}
