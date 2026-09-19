@@ -151,6 +151,9 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
           if (lat === null || lat < -90 || lat > 90) throw new Error("lat is invalid");
           if (lng === null || lng < -180 || lng > 180) throw new Error("lng is invalid");
 
+          // Grid cell is assigned automatically from the coordinate.
+          const auto = await assignGridCell(campusId, lat, lng);
+
           const payload = {
             orgId,
             campusId,
@@ -159,6 +162,8 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             lat,
             lng,
             description: String(r.description ?? "") || undefined,
+            geocode: auto.geocode,
+            campusGeocode: auto.geocode,
           };
 
           const { data: existing } = await supabase
