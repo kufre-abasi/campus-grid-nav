@@ -371,26 +371,42 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
       return (unwrap(await query) ?? []) as T;
     }
     if (seg.length === 1 && method === "POST") {
+      const b = body as Record<string, unknown>;
+      const auto = await geocodeBuildingPatch(b.campusId as string, b.lat, b.lng);
       const row = unwrap(
         await supabase
           .from("buildings")
-          .insert({ ...body, orgId } as never)
+          .insert({ ...body, ...(auto ?? {}), orgId } as never)
           .select("*")
           .single(),
       ) as { id: string };
-      await logAudit(orgId, "building.create", "building", row.id, body);
+      await logAudit(orgId, "building.create", "building", row.id, { ...body, ...(auto ?? {}) });
       return row as T;
     }
     if (seg.length === 2 && method === "PATCH") {
+      const b = body as Record<string, unknown>;
+      let auto: Awaited<ReturnType<typeof geocodeBuildingPatch>> = null;
+      if (b.lat !== undefined || b.lng !== undefined || b.campusId !== undefined) {
+        const { data: cur } = await supabase
+          .from("buildings")
+          .select('"campusId", lat, lng')
+          .eq("id", seg[1])
+          .maybeSingle();
+        auto = await geocodeBuildingPatch(
+          (b.campusId as string) ?? cur?.campusId,
+          (b.lat as number) ?? cur?.lat,
+          (b.lng as number) ?? cur?.lng,
+        );
+      }
       const row = unwrap(
         await supabase
           .from("buildings")
-          .update({ ...body, updatedAt: new Date().toISOString() })
+          .update({ ...body, ...(auto ?? {}), updatedAt: new Date().toISOString() })
           .eq("id", seg[1])
           .select("*")
           .single(),
       );
-      await logAudit(orgId, "building.update", "building", seg[1], body);
+      await logAudit(orgId, "building.update", "building", seg[1], { ...body, ...(auto ?? {}) });
       return row as T;
     }
     if (seg.length === 2 && method === "DELETE") {
