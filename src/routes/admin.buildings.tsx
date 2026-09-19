@@ -17,6 +17,8 @@ interface Building {
   lng: number;
   campusId: string;
   description?: string | null;
+  /** Assigned automatically from the coordinate — not editable by hand. */
+  geocode?: string | null;
   updatedAt: string;
 }
 
