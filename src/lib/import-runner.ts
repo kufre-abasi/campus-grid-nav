@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
+import { assignGridCell, featureCentroid } from "@/lib/auto-geocode";
 
 export type ImportKind = "GRIDS" | "BUILDINGS" | "FEATURES";
 
