@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { geocodeBuildingPatch, geocodeFeaturePatch } from "@/lib/auto-geocode";
 
 const ORG_KEY = "orgId";
 
