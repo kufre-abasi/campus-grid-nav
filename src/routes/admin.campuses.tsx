@@ -708,8 +708,12 @@ function CampusesPage() {
                     >
                       {c.published ? "Unpublish" : "Publish"}
                     </button>
-                    <button onClick={() => autoGeocode(c)} className="text-primary hover:underline">
-                      Auto-geocode
+                    <button
+                      onClick={() => autoGeocode(c)}
+                      className="text-primary hover:underline"
+                      title="Re-assign every building and feature to its grid cell"
+                    >
+                      Auto-assign cells
                     </button>
                     <button
                       onClick={() => exportCampusCells(c, "csv")}
