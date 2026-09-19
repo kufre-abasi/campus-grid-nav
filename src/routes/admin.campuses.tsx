@@ -278,6 +278,9 @@ function CampusesPage() {
       );
 
       setConfirming(false);
+      // Grid geometry changed — re-assign every record to its new cell.
+      clearSpecCache(editing.id);
+      await backfillCampus(editing.id);
       await loadExisting(editing.id);
       await load();
     } catch (e: any) {
