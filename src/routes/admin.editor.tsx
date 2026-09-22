@@ -9,7 +9,7 @@ import type { Grid as MapGrid } from "@/lib/campus-data";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
 import { type BasemapId } from "@/lib/basemaps";
 import BasemapPicker from "@/components/BasemapPicker";
-import { Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
+import { Grid3x3, Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
