@@ -138,6 +138,60 @@ function EditorPage() {
   };
   useEffect(reload, [campusId]);
 
+  // Keep the grid-tracing spec in step with the selected campus.
+  useEffect(() => {
+    if (!campus) return setGridSpec(null);
+    setGridSpec({
+      centerLat: campus.centerLat,
+      centerLng: campus.centerLng,
+      rows: campus.gridRows ?? 10,
+      cols: campus.gridCols ?? 10,
+      sizeM: campus.gridSizeM ?? 50,
+    });
+  }, [campusId, campus?.centerLat, campus?.centerLng, campus?.gridRows, campus?.gridCols, campus?.gridSizeM]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Save the traced area on the campus, materialise its cells and name them. */
+  async function saveGridArea() {
+    if (!gridSpec || !campusId) return;
+    setBusy(true);
+    setGridNote(null);
+    try {
+      await api(`/campus/${campusId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          centerLat: gridSpec.centerLat,
+          centerLng: gridSpec.centerLng,
+          gridRows: gridSpec.rows,
+          gridCols: gridSpec.cols,
+          gridSizeM: gridSpec.sizeM,
+        }),
+      });
+      clearSpecCache(campusId);
+      const res = await backfillCampus(campusId);
+      const labelled = await populateCellLabels(campusId);
+      setGridNote(`${res.cellsCreated} cell(s) created, ${labelled} named`);
+      setCampuses((cs) =>
+        cs.map((c) =>
+          c.id === campusId
+            ? {
+                ...c,
+                centerLat: gridSpec.centerLat,
+                centerLng: gridSpec.centerLng,
+                gridRows: gridSpec.rows,
+                gridCols: gridSpec.cols,
+                gridSizeM: gridSpec.sizeM,
+              }
+            : c,
+        ),
+      );
+      reload();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** Grid rectangles for the selected campus (cell size drives the bounds). */
   const gridsForMap: MapGrid[] = useMemo(() => {
     if (!campus) return [];
