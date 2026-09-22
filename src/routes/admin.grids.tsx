@@ -26,23 +26,87 @@ interface AuditRow {
   actor?: any;
 }
 
+interface Occupant {
+  geocode?: string | null;
+  name: string;
+}
+
 function GridsPage() {
+  const [campuses, setCampuses] = useState<{ id: string; name: string }[]>([]);
   const [campusId, setCampusId] = useState("");
   const [grids, setGrids] = useState<Grid[]>([]);
+  const [buildings, setBuildings] = useState<Occupant[]>([]);
+  const [rooms, setRooms] = useState<Occupant[]>([]);
+  const [features, setFeatures] = useState<Occupant[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<Grid | null>(null);
   const [history, setHistory] = useState<AuditRow[] | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
 
+  useEffect(() => {
+    api<{ id: string; name: string }[]>("/campus")
+      .then((c) => {
+        setCampuses(c);
+        if (c[0]) setCampusId((v) => v || c[0].id);
+      })
+      .catch((e) => setErr((e as Error).message));
+  }, []);
+
   const load = () => {
     if (!campusId) return;
-    api<Grid[]>(`/grids?campusId=${encodeURIComponent(campusId)}`)
-      .then(setGrids)
+    const cid = encodeURIComponent(campusId);
+    Promise.all([
+      api<Grid[]>(`/grids?campusId=${cid}`),
+      api<Occupant[]>(`/buildings?campusId=${cid}`),
+      api<Occupant[]>(`/rooms?campusId=${cid}`),
+      api<Occupant[]>(`/features?campusId=${cid}`),
+    ])
+      .then(([g, b, r, f]) => {
+        setGrids(g);
+        setBuildings(b);
+        setRooms(r);
+        setFeatures(f);
+      })
       .catch((e) => setErr(e.message));
   };
   useEffect(() => {
     load();
   }, [campusId]);
+
+  /** How many buildings / offices / features sit in each cell. */
+  const counts = useMemo(() => {
+    const m = new Map<string, { b: number; r: number; f: number }>();
+    const bump = (code: string | null | undefined, key: "b" | "r" | "f") => {
+      if (!code) return;
+      const c = m.get(code) ?? { b: 0, r: 0, f: 0 };
+      c[key]++;
+      m.set(code, c);
+    };
+    buildings.forEach((x) => bump(x.geocode, "b"));
+    rooms.forEach((x) => bump(x.geocode, "r"));
+    features.forEach((x) => bump(x.geocode, "f"));
+    return m;
+  }, [buildings, rooms, features]);
+
+  async function refreshCells() {
+    if (!campusId) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await backfillCampus(campusId);
+      const labelled = await populateCellLabels(campusId);
+      setNote(
+        `${res.assigned} record(s) placed, ${res.cellsCreated} cell(s) created, ${labelled} named`,
+      );
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save() {
     if (!editing) return;
