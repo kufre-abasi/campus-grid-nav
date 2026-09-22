@@ -224,8 +224,8 @@ function GridsPage() {
             ))}
             {grids.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
-                  {campusId ? "No grids." : "Enter a campus ID to load grids."}
+                <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground">
+                  {campusId ? "No cells yet — upload data or refresh cells." : "Choose a campus."}
                 </td>
               </tr>
             )}
