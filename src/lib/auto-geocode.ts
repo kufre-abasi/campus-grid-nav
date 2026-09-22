@@ -223,6 +223,29 @@ export async function backfillCampus(campusId: string) {
       .eq("id", row.id);
   }
 
+  // Offices inherit their building's coordinate when they were captured
+  // without one of their own.
+  const bById = new Map((b.data ?? []).map((x) => [x.id, x]));
+  for (const row of (rm.data ?? []) as {
+    id: string;
+    lat: number | null;
+    lng: number | null;
+    buildingId: string | null;
+  }[]) {
+    const host = row.buildingId ? bById.get(row.buildingId) : null;
+    const lat = row.lat ?? host?.lat ?? null;
+    const lng = row.lng ?? host?.lng ?? null;
+    const code = lat != null && lng != null ? geocodeAt(spec, lat, lng) : null;
+    if (code) {
+      needed.add(code);
+      assigned++;
+    } else offGrid++;
+    await supabase
+      .from("rooms")
+      .update({ geocode: code, lat, lng } as never)
+      .eq("id", row.id);
+  }
+
   const missing = [...needed].filter((c) => !have.has(c)).map((c) => byCode.get(c)!);
   if (missing.length) {
     await supabase.from("grids").insert(
