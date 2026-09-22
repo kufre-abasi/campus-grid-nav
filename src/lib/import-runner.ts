@@ -110,7 +110,10 @@ export function suggestMapping(kind: ImportKind, headers: string[]): Record<stri
   const taken = new Set<string>();
   for (const f of FIELDS[kind]) {
     const alias = ALIASES[f.key] ?? [f.key];
-    const hit = headers.find((h) => h && !taken.has(h) && alias.includes(norm(h)));
+    // Pick the header matching the highest-priority alias, not the first column.
+    const hit = headers
+      .filter((h) => h && !taken.has(h) && alias.includes(norm(h)))
+      .sort((a, b) => alias.indexOf(norm(a)) - alias.indexOf(norm(b)))[0];
     if (hit) {
       out[f.key] = hit;
       taken.add(hit);
