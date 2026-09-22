@@ -81,6 +81,7 @@ export function usePublishedCampus(): PublishedData {
   const [campus, setCampus] = useState<PublishedCampus | null>(null);
   const [grids, setGrids] = useState<Grid[] | null>(null);
   const [buildings, setBuildings] = useState<Building[] | null>(null);
+  const [rooms, setRooms] = useState<PublishedRoom[]>([]);
   const [features, setFeatures] = useState<DrawnFeature[]>([]);
   const [loading, setLoading] = useState(true);
   /** Bumped whenever admin data changes, so the public map stays in sync. */
@@ -97,6 +98,9 @@ export function usePublishedCampus(): PublishedData {
         setTick((t) => t + 1),
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "buildings" }, () =>
+        setTick((t) => t + 1),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "rooms" }, () =>
         setTick((t) => t + 1),
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "features" }, () =>
@@ -123,6 +127,7 @@ export function usePublishedCampus(): PublishedData {
       if (list.length === 0) {
         setGrids(null);
         setBuildings(null);
+        setRooms([]);
         setFeatures([]);
         setLoading(false);
       }
@@ -137,7 +142,7 @@ export function usePublishedCampus(): PublishedData {
     let cancelled = false;
     setLoading(true);
     (async () => {
-      const [g, b, f] = await Promise.all([
+      const [g, b, f, r] = await Promise.all([
         supabase
           .from("grids")
           .select('id, "campusId", geocode, row, col, "centerLat", "centerLng"')
@@ -146,6 +151,11 @@ export function usePublishedCampus(): PublishedData {
           .order("col"),
         supabase.from("buildings").select("*").eq("campusId", campus.id).order("name"),
         supabase.from("features").select("*").eq("campusId", campus.id),
+        supabase
+          .from("rooms")
+          .select('id, name, floor, department, faculty, "buildingId", lat, lng, geocode')
+          .eq("campusId", campus.id)
+          .order("name"),
       ]);
       if (cancelled) return;
 
@@ -187,6 +197,13 @@ export function usePublishedCampus(): PublishedData {
           gridId: findCell(row.lat, row.lng)?.id ?? "",
         })),
       );
+      const buildingNames = new Map((b.data ?? []).map((x) => [x.id, x.name]));
+      setRooms(
+        ((r.data ?? []) as Omit<PublishedRoom, "buildingName">[]).map((row) => ({
+          ...row,
+          buildingName: row.buildingId ? (buildingNames.get(row.buildingId) ?? null) : null,
+        })),
+      );
       setFeatures(
         (f.data ?? [])
           .map((row) => {
@@ -217,6 +234,7 @@ export function usePublishedCampus(): PublishedData {
     center: hasPublished ? [campus!.centerLat, campus!.centerLng] : CAMPUS_CENTER,
     grids: hasPublished ? grids! : DEMO_GRIDS,
     buildings: hasPublished ? buildings! : DEMO_BUILDINGS,
+    rooms: hasPublished ? rooms : [],
     features: hasPublished ? features : [],
     loading,
     select: (id: string) => setCampus(campuses.find((c) => c.id === id) ?? campus),
