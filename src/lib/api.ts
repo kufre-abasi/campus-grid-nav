@@ -155,18 +155,26 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
 
   if (rawPath === "/orgs/current/members" && method === "GET") {
     const orgId = await resolveOrgId();
-    const rows = unwrap(
-      await supabase
-        .from("memberships")
-        .select('userId, role, createdAt, profiles:"userId"(id, email, "displayName", "avatarUrl")')
-        .eq("orgId", orgId)
-        .order("createdAt"),
-    );
-    return (rows ?? []).map((r: Record<string, unknown>) => ({
+    // memberships.userId points at auth.users, so there is no embeddable
+    // relationship to profiles — the two reads are joined in JS instead.
+    const rows =
+      unwrap(
+        await supabase
+          .from("memberships")
+          .select('userId, role, createdAt')
+          .eq("orgId", orgId)
+          .order("createdAt"),
+      ) ?? [];
+    const ids = Array.from(new Set(rows.map((r) => r.userId).filter(Boolean))) as string[];
+    const { data: people } = ids.length
+      ? await supabase.from("profiles").select('id, email, displayName, avatarUrl').in("id", ids)
+      : { data: [] };
+    const byId = new Map((people ?? []).map((p) => [p.id, p]));
+    return rows.map((r: Record<string, unknown>) => ({
       userId: r.userId,
       role: r.role,
       createdAt: r.createdAt,
-      user: (r.profiles as unknown) ?? { id: r.userId, email: "unknown" },
+      user: byId.get(r.userId as string) ?? { id: r.userId, email: "unknown" },
     })) as T;
   }
 
