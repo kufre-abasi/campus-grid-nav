@@ -143,6 +143,49 @@ export async function geocodeFeaturePatch(
 }
 
 /**
+ * Attach offices that arrived before their building did. Uploads often list
+ * offices by building ID only, with the coordinates in a separate sheet — this
+ * links them up and gives them the building's position and grid cell.
+ */
+export async function relinkRooms(campusId: string) {
+  const [{ data: rooms }, { data: buildings }] = await Promise.all([
+    supabase
+      .from("rooms")
+      .select('id, "buildingId", attributes, lat, lng')
+      .eq("campusId", campusId),
+    supabase.from("buildings").select("id, name, code, lat, lng").eq("campusId", campusId),
+  ]);
+  if (!rooms?.length || !buildings?.length) return 0;
+
+  const byKey = new Map<string, (typeof buildings)[number]>();
+  for (const b of buildings) {
+    if (b.code) byKey.set(b.code.toLowerCase(), b);
+    byKey.set(b.name.toLowerCase(), b);
+  }
+
+  let linked = 0;
+  for (const r of rooms) {
+    const key = String((r.attributes as { buildingCode?: string } | null)?.buildingCode ?? "")
+      .trim()
+      .toLowerCase();
+    const host = r.buildingId
+      ? buildings.find((b) => b.id === r.buildingId)
+      : key
+        ? byKey.get(key)
+        : undefined;
+    if (!host) continue;
+    if (r.buildingId === host.id && r.lat != null && r.lng != null) continue;
+    const { geocode } = await assignGridCell(campusId, host.lat, host.lng);
+    await supabase
+      .from("rooms")
+      .update({ buildingId: host.id, lat: host.lat, lng: host.lng, geocode } as never)
+      .eq("id", r.id);
+    linked++;
+  }
+  return linked;
+}
+
+/**
  * Name every grid cell after what it contains, so the grid reads as a
  * directory of the campus rather than bare codes.
  */
