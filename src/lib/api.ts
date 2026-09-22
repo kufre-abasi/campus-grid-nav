@@ -425,6 +425,66 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
     }
   }
 
+  // ---------- rooms / offices ----------
+  if (seg[0] === "rooms") {
+    const orgId = await resolveOrgId();
+    if (seg.length === 1 && method === "GET") {
+      let query = supabase.from("rooms").select("*").eq("orgId", orgId).order("name");
+      if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
+      if (q.get("buildingId")) query = query.eq("buildingId", q.get("buildingId")!);
+      if (q.get("q")) query = query.ilike("name", `%${q.get("q")}%`);
+      return (unwrap(await query) ?? []) as T;
+    }
+    if (seg.length === 1 && method === "POST") {
+      const b = body as Record<string, unknown>;
+      // Offices inherit the coordinate (and therefore the cell) of their building.
+      let lat = b.lat as number | undefined;
+      let lng = b.lng as number | undefined;
+      if ((lat == null || lng == null) && b.buildingId) {
+        const { data: host } = await supabase
+          .from("buildings")
+          .select("lat, lng")
+          .eq("id", b.buildingId as string)
+          .maybeSingle();
+        lat = lat ?? host?.lat;
+        lng = lng ?? host?.lng;
+      }
+      const auto = await geocodeBuildingPatch(b.campusId as string, lat, lng);
+      const row = unwrap(
+        await supabase
+          .from("rooms")
+          .insert({
+            ...body,
+            lat: lat ?? null,
+            lng: lng ?? null,
+            geocode: auto?.geocode ?? null,
+            orgId,
+          } as never)
+          .select("*")
+          .single(),
+      ) as { id: string };
+      await logAudit(orgId, "room.create", "room", row.id, body);
+      return row as T;
+    }
+    if (seg.length === 2 && method === "PATCH") {
+      const row = unwrap(
+        await supabase
+          .from("rooms")
+          .update({ ...body, updatedAt: new Date().toISOString() } as never)
+          .eq("id", seg[1])
+          .select("*")
+          .single(),
+      );
+      await logAudit(orgId, "room.update", "room", seg[1], body);
+      return row as T;
+    }
+    if (seg.length === 2 && method === "DELETE") {
+      unwrap(await supabase.from("rooms").delete().eq("id", seg[1]).select("id"));
+      await logAudit(orgId, "room.delete", "room", seg[1]);
+      return { ok: true } as T;
+    }
+  }
+
   // ---------- features ----------
   if (seg[0] === "features") {
     const orgId = await resolveOrgId();
