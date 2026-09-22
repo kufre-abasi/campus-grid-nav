@@ -84,11 +84,9 @@ function AdminLayout() {
     { to: "/admin", label: "Dashboard", min: "VIEWER" },
     { to: "/admin/editor", label: "Editor", min: "EDITOR" },
     { to: "/admin/members", label: "Members", min: "ADMIN" },
-    { to: "/admin/imports", label: "Imports", min: "EDITOR" },
+    { to: "/admin/data", label: "Data", min: "VIEWER" },
     { to: "/admin/campuses", label: "Campuses", min: "ADMIN" },
     { to: "/admin/grids", label: "Grids", min: "EDITOR" },
-    { to: "/admin/buildings", label: "Buildings", min: "VIEWER" },
-    { to: "/admin/features", label: "Features", min: "VIEWER" },
     { to: "/admin/audit", label: "Audit", min: "ADMIN" },
   ];
   const tabs = orgRole ? allTabs.filter((t) => RANK[orgRole] >= RANK[t.min]) : allTabs.slice(0, 1);
