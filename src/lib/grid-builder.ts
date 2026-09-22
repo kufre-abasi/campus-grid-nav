@@ -16,6 +16,64 @@ export interface GridSpec {
   rows: number;
   cols: number;
   sizeM: number;
+  /** Study-area code used as the geocode prefix, e.g. "UNIUYO-MC". */
+  code?: string | null;
+}
+
+export const DEFAULT_AREA_CODE = "CAMPUS";
+
+/** Normalise a user-typed study-area code: upper case, letters/digits/dashes. */
+export function normalizeAreaCode(code: string | null | undefined) {
+  const clean = (code ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return clean || DEFAULT_AREA_CODE;
+}
+
+const STOP = new Set(["OF", "THE", "AND", "FOR", "AT"]);
+
+/**
+ * Suggest a study-area code from a campus name.
+ * "University of Uyo — Main Campus" -> "UU-MC" (editable by the admin).
+ */
+export function deriveAreaCode(name: string) {
+  const segments = name
+    .split(/[—–\-,|/]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const parts = segments.slice(0, 2).map((seg) => {
+    const words = seg
+      .split(/\s+/)
+      .map((w) => w.replace(/[^A-Za-z0-9]/g, "").toUpperCase())
+      .filter((w) => w && !STOP.has(w));
+    if (!words.length) return "";
+    if (words.length === 1) return words[0].slice(0, 6);
+    return words.map((w) => w[0]).join("");
+  });
+  return normalizeAreaCode(parts.filter(Boolean).join("-"));
+}
+
+/** Row label: 0 -> "A", 25 -> "Z", 26 -> "AA". */
+export function rowLabel(row: number) {
+  let n = Math.max(0, Math.floor(row));
+  let out = "";
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+}
+
+/** Column label: 0 -> "01", 11 -> "12", zero-padded to at least 2 digits. */
+export function colLabel(col: number) {
+  return String(Math.max(0, Math.floor(col)) + 1).padStart(2, "0");
+}
+
+/** Structured geocode for a cell, e.g. "UNIUYO-MC-A01". */
+export function formatGeocode(code: string | null | undefined, row: number, col: number) {
+  return `${normalizeAreaCode(code)}-${rowLabel(row)}${colLabel(col)}`;
 }
 
 export interface GridCell {
@@ -56,7 +114,7 @@ export function buildGridCells(spec: GridSpec): GridCell[] {
       const s = south + r * dLat;
       const w = west + c * dLng;
       cells.push({
-        geocode: `SQ${r * spec.cols + c + 1}`,
+        geocode: formatGeocode(spec.code, r, c),
         row: r,
         col: c,
         centerLat: s + dLat / 2,
@@ -118,7 +176,7 @@ export function geocodeAt(spec: GridSpec, lat: number, lng: number): string | nu
   const row = Math.floor((lat - south) / dLat);
   const col = Math.floor((lng - west) / dLng);
   if (row < 0 || row >= spec.rows || col < 0 || col >= spec.cols) return null;
-  return `SQ${row * spec.cols + col + 1}`;
+  return formatGeocode(spec.code, row, col);
 }
 
 /**
