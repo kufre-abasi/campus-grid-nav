@@ -195,7 +195,10 @@ function GridsPage() {
                 <td className="px-3 py-2 text-right font-mono text-xs">
                   {g.centerLat.toFixed(5)}, {g.centerLng.toFixed(5)}
                 </td>
-                <td className="px-3 py-2">{g.label ?? "—"}</td>
+                <td className="max-w-[260px] px-3 py-2">{g.label ?? "—"}</td>
+                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.b ?? 0}</td>
+                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.r ?? 0}</td>
+                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.f ?? 0}</td>
                 <td className="px-3 py-2 text-right">{g.version}</td>
                 <td className="px-3 py-2 text-right space-x-2">
                   <button
