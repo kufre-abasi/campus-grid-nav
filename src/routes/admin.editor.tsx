@@ -98,7 +98,9 @@ function EditorPage() {
   const [pending, setPending] = useState<[number, number][]>([]);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Custom");
-  const [mode, setMode] = useState<"feature" | "building">("feature");
+  const [mode, setMode] = useState<"feature" | "building" | "grid">("feature");
+  const [gridSpec, setGridSpec] = useState<GridSpec | null>(null);
+  const [gridNote, setGridNote] = useState<string | null>(null);
   const [buildingLoc, setBuildingLoc] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
