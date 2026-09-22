@@ -621,6 +621,13 @@ function EditorPage() {
 
         {/* Map */}
         <div className="relative h-[70vh] overflow-hidden rounded-lg border border-border">
+          {mode === "grid" && gridSpec ? (
+            <GridAreaPicker
+              spec={gridSpec}
+              theme={theme === "dark" ? "dark" : "light"}
+              onChange={setGridSpec}
+            />
+          ) : (
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
