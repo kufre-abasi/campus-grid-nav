@@ -279,6 +279,7 @@ function Index() {
   // bundled demo campus as fallback until an admin publishes one.
   const GRIDS = published.grids;
   const BUILDINGS = published.buildings;
+  const ROOMS = published.rooms;
   const CAMPUS_CENTER = published.center;
   const findGridByCoord = (lat: number, lng: number): Grid | null =>
     GRIDS.find(
@@ -423,11 +424,18 @@ function Index() {
       (x) => x.name.toLowerCase().includes(q) || x.category.toLowerCase().includes(q),
     ).slice(0, 6);
     const g = GRIDS.filter((x) => x.geocode.toLowerCase() === q).slice(0, 3);
+    // Offices inside buildings are searchable too — picking one selects its building.
+    const o = ROOMS.filter((x) =>
+      [x.name, x.department, x.faculty, x.buildingName]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q)),
+    ).slice(0, 8);
     return [
       ...b.map((x) => ({ kind: "building" as const, item: x })),
+      ...o.map((x) => ({ kind: "room" as const, item: x })),
       ...g.map((x) => ({ kind: "grid" as const, item: x })),
     ];
-  }, [query]);
+  }, [query, BUILDINGS, GRIDS, ROOMS]);
 
   function detectLocation(): Promise<[number, number] | null> {
     setGeoError(null);
@@ -569,7 +577,7 @@ function Index() {
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search building or SQ1…SQ100"
+            placeholder="Search a building, office or cell code"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="pl-9 bg-secondary/40 border-border/60 focus-visible:ring-primary"
@@ -587,6 +595,18 @@ function Index() {
                 if (r.kind === "building") {
                   setSelectedBuilding(r.item);
                   setSelectedGrid(GRIDS.find((g) => g.id === r.item.gridId) ?? null);
+                } else if (r.kind === "room") {
+                  const host = BUILDINGS.find((b) => b.id === r.item.buildingId) ?? null;
+                  setSelectedBuilding(host);
+                  const lat = r.item.lat ?? host?.lat;
+                  const lng = r.item.lng ?? host?.lng;
+                  setSelectedGrid(
+                    host
+                      ? (GRIDS.find((g) => g.id === host.gridId) ?? null)
+                      : lat != null && lng != null
+                        ? findGridByCoord(lat, lng)
+                        : null,
+                  );
                 } else {
                   setSelectedGrid(r.item);
                   setSelectedBuilding(null);
@@ -596,12 +616,16 @@ function Index() {
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium">
-                    {r.kind === "building" ? r.item.name : r.item.geocode}
+                    {r.kind === "grid" ? r.item.geocode : r.item.name}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">
                     {r.kind === "building"
-                      ? `${r.item.category} · ${GRIDS.find((g) => g.id === r.item.gridId)?.geocode}`
-                      : `Cell row ${r.item.row + 1}, col ${r.item.col + 1}`}
+                      ? `${r.item.category} · ${GRIDS.find((g) => g.id === r.item.gridId)?.geocode ?? "—"}`
+                      : r.kind === "room"
+                        ? [r.item.buildingName, r.item.floor && `Floor ${r.item.floor}`, r.item.department, r.item.geocode]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : `Cell row ${r.item.row + 1}, col ${r.item.col + 1}`}
                   </div>
                 </div>
                 <MapPin className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
