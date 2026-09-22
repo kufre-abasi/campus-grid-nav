@@ -8,6 +8,13 @@
       "when": 1789857844602,
       "tag": "0000_restrict_anon_columns_campuses_grids",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790079688470,
+      "tag": "0001_create_rooms_and_building_codes",
+      "breakpoints": true
     }
   ]
 }

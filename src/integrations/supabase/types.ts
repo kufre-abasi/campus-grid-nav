@@ -60,7 +60,9 @@ export type Database = {
           campusGeocode: string | null
           campusId: string
           category: string
+          code: string | null
           description: string | null
+          faculty: string | null
           geocode: string | null
           id: string
           lat: number
@@ -73,7 +75,9 @@ export type Database = {
           campusGeocode?: string | null
           campusId: string
           category?: string
+          code?: string | null
           description?: string | null
+          faculty?: string | null
           geocode?: string | null
           id?: string
           lat?: number
@@ -86,7 +90,9 @@ export type Database = {
           campusGeocode?: string | null
           campusId?: string
           category?: string
+          code?: string | null
           description?: string | null
+          faculty?: string | null
           geocode?: string | null
           id?: string
           lat?: number
@@ -462,6 +468,85 @@ export type Database = {
           id?: string
         }
         Relationships: []
+      }
+      rooms: {
+        Row: {
+          attributes: Json | null
+          buildingId: string | null
+          campusId: string
+          capacity: number | null
+          category: string
+          code: string | null
+          department: string | null
+          faculty: string | null
+          floor: string | null
+          geocode: string | null
+          id: string
+          lat: number | null
+          lng: number | null
+          name: string
+          orgId: string
+          updatedAt: string
+        }
+        Insert: {
+          attributes?: Json | null
+          buildingId?: string | null
+          campusId: string
+          capacity?: number | null
+          category?: string
+          code?: string | null
+          department?: string | null
+          faculty?: string | null
+          floor?: string | null
+          geocode?: string | null
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          name: string
+          orgId: string
+          updatedAt?: string
+        }
+        Update: {
+          attributes?: Json | null
+          buildingId?: string | null
+          campusId?: string
+          capacity?: number | null
+          category?: string
+          code?: string | null
+          department?: string | null
+          faculty?: string | null
+          floor?: string | null
+          geocode?: string | null
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          name?: string
+          orgId?: string
+          updatedAt?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rooms_buildingId_fkey"
+            columns: ["buildingId"]
+            isOneToOne: false
+            referencedRelation: "buildings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rooms_campusId_fkey"
+            columns: ["campusId"]
+            isOneToOne: false
+            referencedRelation: "campuses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rooms_orgId_fkey"
+            columns: ["orgId"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
