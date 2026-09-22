@@ -177,7 +177,10 @@ function GridsPage() {
               <th className="px-3 py-2 text-left">Geocode</th>
               <th className="px-3 py-2 text-right">Row/Col</th>
               <th className="px-3 py-2 text-right">Center</th>
-              <th className="px-3 py-2 text-left">Label</th>
+              <th className="px-3 py-2 text-left">What's in it</th>
+              <th className="px-3 py-2 text-right">Buildings</th>
+              <th className="px-3 py-2 text-right">Offices</th>
+              <th className="px-3 py-2 text-right">Features</th>
               <th className="px-3 py-2 text-right">v</th>
               <th className="px-3 py-2" />
             </tr>
