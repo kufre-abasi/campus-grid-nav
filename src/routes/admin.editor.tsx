@@ -409,7 +409,60 @@ function EditorPage() {
             >
               <MapPin className="inline h-3.5 w-3.5" /> Building
             </button>
+            <button
+              onClick={() => setMode("grid")}
+              className={`flex-1 rounded px-2 py-1 ${mode === "grid" ? "bg-background shadow-sm" : "text-muted-foreground"}`}
+            >
+              <Grid3x3 className="inline h-3.5 w-3.5" /> Grid
+            </button>
           </div>
+
+          {mode === "grid" && gridSpec && (
+            <div className="space-y-3 text-sm">
+              <p className="text-xs text-muted-foreground">
+                Click or drag on the map to move the grid, drag the corner handle to resize. Cells
+                are created and named from whatever falls inside.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["Rows", "rows"],
+                    ["Columns", "cols"],
+                    ["Cell (m)", "sizeM"],
+                  ] as const
+                ).map(([label, key]) => (
+                  <label key={key} className="flex flex-col text-xs">
+                    <span className="mb-1 text-muted-foreground">{label}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={gridSpec[key]}
+                      onChange={(e) =>
+                        setGridSpec({ ...gridSpec, [key]: Math.max(1, Number(e.target.value)) })
+                      }
+                      className="rounded-md border border-border bg-background px-2 py-1"
+                    />
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {gridSpec.rows * gridSpec.cols} cells ·{" "}
+                {gridCoverage(gridSpec).widthM.toFixed(0)}m ×{" "}
+                {gridCoverage(gridSpec).heightM.toFixed(0)}m
+              </p>
+              <button
+                onClick={saveGridArea}
+                disabled={busy}
+                className="w-full rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60"
+              >
+                {busy ? "Saving…" : "Save grid area"}
+              </button>
+              {gridNote && (
+                <p className="text-xs text-emerald-600 dark:text-emerald-400">{gridNote}</p>
+              )}
+            </div>
+          )}
+
 
           {mode === "feature" && (
             <>
