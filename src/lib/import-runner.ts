@@ -68,8 +68,20 @@ export const FIELDS: Record<ImportKind, FieldDef[]> = {
 
 /** Header aliases used to pre-fill the mapping from real survey sheets. */
 const ALIASES: Record<string, string[]> = {
-  name: ["name", "bld name", "building name", "name_of_office", "office name", "room name", "rd__name", "feature name"],
-  code: ["code", "bld_id", "bld_ id", "building id", "off_id", "strl_id", "ep_id", "rd__id"],
+  // Ordered by preference — the earliest alias that appears in the sheet wins.
+  name: [
+    "room name",
+    "name_of_office",
+    "name of office",
+    "office name",
+    "office",
+    "name",
+    "bld name",
+    "building name",
+    "rd__name",
+    "feature name",
+  ],
+  code: ["code", "room code", "off_id", "bld_id", "bld_ id", "building id", "strl_id", "ep_id", "rd__id"],
   buildingCode: ["bld_id", "bld_ id", "building id", "building code"],
   buildingName: ["bld name", "building name"],
   floor: ["floor"],
