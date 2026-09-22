@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { Pencil, Save, Trash2, X, Plus, CheckSquare, Square } from "lucide-react";
 
-export const Route = createFileRoute("/admin/buildings")({ component: BuildingsPage });
+export const Route = createFileRoute("/admin/buildings")({ component: BuildingsPanel });
 
 interface Campus {
   id: string;
@@ -24,7 +24,7 @@ interface Building {
 
 const empty = { name: "", category: "Facility", lat: 0, lng: 0, description: "" };
 
-function BuildingsPage() {
+export function BuildingsPanel() {
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const [campusId, setCampusId] = useState("");
   const [rows, setRows] = useState<Building[]>([]);
