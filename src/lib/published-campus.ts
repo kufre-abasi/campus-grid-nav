@@ -30,12 +30,27 @@ export interface PublishedCampus {
   gridSizeM: number;
 }
 
+/** An office / lecture hall captured inside a building. */
+export interface PublishedRoom {
+  id: string;
+  name: string;
+  floor: string | null;
+  department: string | null;
+  faculty: string | null;
+  buildingId: string | null;
+  buildingName: string | null;
+  lat: number | null;
+  lng: number | null;
+  geocode: string | null;
+}
+
 export interface PublishedData {
   campus: PublishedCampus | null;
   campuses: PublishedCampus[];
   center: [number, number];
   grids: Grid[];
   buildings: Building[];
+  rooms: PublishedRoom[];
   features: DrawnFeature[];
   loading: boolean;
   /** Which campus to show; null keeps the first published one. */
