@@ -668,6 +668,7 @@ function EditorPage() {
               }}
             />
           </Suspense>
+          )}
           {buildingLoc && (
             <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-primary/40 bg-primary/15 px-2 py-1 text-xs text-primary backdrop-blur">
               <MapPin className="mr-1 inline h-3 w-3" /> New building here
