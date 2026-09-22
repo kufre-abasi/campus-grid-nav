@@ -142,16 +142,32 @@ function GridsPage() {
           <h2 className="text-xl font-semibold">Grids</h2>
           <p className="text-sm text-muted-foreground">Edit cells and browse version history.</p>
         </div>
-        <label className="text-sm">
-          <span className="mr-2 text-muted-foreground">Campus ID</span>
-          <input
-            value={campusId}
-            onChange={(e) => setCampusId(e.target.value)}
-            placeholder="cmp_..."
-            className="rounded-md border border-border bg-background px-2 py-1.5"
-          />
-        </label>
+        <div className="flex items-end gap-3">
+          <label className="text-sm">
+            <span className="mr-2 text-muted-foreground">Campus</span>
+            <select
+              value={campusId}
+              onChange={(e) => setCampusId(e.target.value)}
+              className="rounded-md border border-border bg-background px-2 py-1.5"
+            >
+              {campuses.length === 0 && <option value="">No campuses</option>}
+              {campuses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            onClick={refreshCells}
+            disabled={busy || !campusId}
+            className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60"
+          >
+            {busy ? "Working…" : "Refresh cells & names"}
+          </button>
+        </div>
       </div>
+      {note && <p className="text-sm text-emerald-600 dark:text-emerald-400">{note}</p>}
       {err && <p className="text-sm text-destructive">{err}</p>}
 
       <div className="overflow-x-auto rounded-lg border border-border">
