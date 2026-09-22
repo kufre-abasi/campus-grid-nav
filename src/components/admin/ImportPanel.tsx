@@ -12,7 +12,7 @@ import {
   type ImportKind,
   type SheetData,
 } from "@/lib/import-runner";
-import { backfillCampus, clearSpecCache, populateCellLabels } from "@/lib/auto-geocode";
+import { backfillCampus, clearSpecCache, populateCellLabels, relinkRooms } from "@/lib/auto-geocode";
 import { ChevronDown, ChevronRight, Download, RefreshCw } from "lucide-react";
 
 interface Campus {
@@ -114,7 +114,10 @@ export default function ImportPanel({ campusId: fixedCampus }: { campusId?: stri
       setErr("Choose a campus and a file");
       return;
     }
-    const missing = FIELDS[kind].filter((f) => f.required && !mapping[f.key]).map((f) => f.label);
+    // A buildings sheet may only carry IDs and coordinates — the ID becomes the name.
+    const satisfied = (key: string) =>
+      Boolean(mapping[key]) || (kind === "BUILDINGS" && key === "name" && Boolean(mapping["code"]));
+    const missing = FIELDS[kind].filter((f) => f.required && !satisfied(f.key)).map((f) => f.label);
     if (missing.length) {
       setErr(`Map a column for: ${missing.join(", ")}`);
       return;
@@ -136,10 +139,11 @@ export default function ImportPanel({ campusId: fixedCampus }: { campusId?: stri
       });
       // Every upload refreshes the grid so cells and their names stay in sync.
       clearSpecCache(campusId);
+      const linked = await relinkRooms(campusId);
       await backfillCampus(campusId);
       const labelled = await populateCellLabels(campusId);
       setNote(
-        `${res.created} added, ${res.updated} updated, ${res.errors.length} skipped · ${labelled} grid cell(s) named`,
+        `${res.created} added, ${res.updated} updated, ${res.errors.length} skipped · ${linked} office(s) placed · ${labelled} grid cell(s) named`,
       );
       await reload();
     } catch (e) {

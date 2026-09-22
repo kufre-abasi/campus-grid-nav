@@ -304,6 +304,30 @@ export async function runMappedImport({
     return toLatLng(num(pick(r, "lat")), num(pick(r, "lng")), utmZone);
   };
 
+  /**
+   * Some survey sheets write the easting and the northing of the *building*
+   * on two separate rows ("386674.848mE" then "557721.365mN"). Collect those
+   * so every row of that sheet can fall back to the pair.
+   */
+  const sheetFallbackCoord = (rows: Record<string, unknown>[]) => {
+    let e: number | undefined;
+    let n: number | undefined;
+    for (const r of rows) {
+      for (const key of ["coordinate", "lat", "lng"]) {
+        const v = str(pick(r, key));
+        const m = v.match(/^([\d.]+)\s*m?\s*([EN])$/i);
+        if (!m) continue;
+        const val = Number(m[1]);
+        if (!Number.isFinite(val)) continue;
+        if (m[2].toUpperCase() === "E") e ??= val;
+        else n ??= val;
+      }
+      if (e != null && n != null) break;
+    }
+    if (e == null || n == null) return null;
+    return toLatLng(n, e, utmZone);
+  };
+
   try {
     const sheets = await readWorkbook(file);
     const sheet = sheets.find((s) => s.name === sheetName) ?? sheets[0];
@@ -311,6 +335,8 @@ export async function runMappedImport({
     const hr = headerRow ?? guessHeaderRow(sheet.matrix);
     const rows = rowsOf(sheet.matrix, hr);
     total = rows.length;
+    const fallbackCoord = sheetFallbackCoord(rows);
+
 
     // Buildings touched in this run, so office rows can attach to them and
     // inherit their coordinate when the office row has none.
@@ -385,11 +411,12 @@ export async function runMappedImport({
             created++;
           }
         } else if (kind === "BUILDINGS") {
-          const name = str(pick(r, "name"));
-          if (!name) throw new Error("Building name is required");
-          const c = coordOf(r);
-          if (!c) throw new Error("A valid coordinate is required");
           const code = str(pick(r, "code")) || null;
+          // A coordinates-only sheet lists buildings by their ID — use it as the name.
+          const name = str(pick(r, "name")) || code || "";
+          if (!name) throw new Error("Building name or ID is required");
+          const c = coordOf(r) ?? fallbackCoord;
+          if (!c) throw new Error("A valid coordinate is required");
           const auto = await assignGridCell(campusId, c.lat, c.lng);
           const payload = {
             orgId,
@@ -433,7 +460,8 @@ export async function runMappedImport({
           const bCode = str(pick(r, "buildingCode"));
           const bName = str(pick(r, "buildingName"));
           let building = await findBuilding(bCode, bName);
-          let c = coordOf(r);
+          let c = coordOf(r) ?? fallbackCoord;
+
 
           // Auto-create the parent building the first time we meet its ID.
           if (!building && (bCode || bName) && c) {
@@ -459,14 +487,15 @@ export async function runMappedImport({
             created++;
           }
           if (!c && building) c = { lat: building.lat, lng: building.lng };
-          if (!building && !c)
-            throw new Error("No coordinate and no known building to attach this office to");
-
+          // Offices with no coordinate yet are still saved and searchable; the
+          // building ID is remembered so they attach once the building's
+          // coordinate arrives (see relinkRooms).
           const auto = c ? await assignGridCell(campusId, c.lat, c.lng) : null;
           const payload = {
             orgId,
             campusId,
             buildingId: building?.id ?? null,
+            attributes: bCode || bName ? { buildingCode: bCode || bName } : null,
             name,
             code: str(pick(r, "code")) || null,
             floor: str(pick(r, "floor")) || null,
