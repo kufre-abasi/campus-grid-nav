@@ -143,17 +143,53 @@ export async function geocodeFeaturePatch(
 }
 
 /**
- * Backfill every building and feature of a campus and materialise any grid
- * cells that hold data. Used by the "Auto-assign grid cells" admin action.
+ * Name every grid cell after what it contains, so the grid reads as a
+ * directory of the campus rather than bare codes.
+ */
+export async function populateCellLabels(campusId: string) {
+  const [g, b, f, r] = await Promise.all([
+    supabase.from("grids").select("id, geocode, label").eq("campusId", campusId),
+    supabase.from("buildings").select("name, geocode").eq("campusId", campusId),
+    supabase.from("features").select("name, geocode").eq("campusId", campusId),
+    supabase.from("rooms").select("name, geocode").eq("campusId", campusId),
+  ]);
+
+  const names = new Map<string, string[]>();
+  const add = (code: string | null, name: string) => {
+    if (!code || !name) return;
+    const list = names.get(code) ?? [];
+    if (!list.includes(name)) list.push(name);
+    names.set(code, list);
+  };
+  (b.data ?? []).forEach((x) => add(x.geocode, x.name));
+  (f.data ?? []).forEach((x) => add(x.geocode, x.name));
+  (r.data ?? []).forEach((x) => add((x as { geocode: string | null }).geocode, x.name));
+
+  let labelled = 0;
+  for (const cell of g.data ?? []) {
+    const list = names.get(cell.geocode);
+    if (!list?.length) continue;
+    const label = list.slice(0, 3).join(", ") + (list.length > 3 ? ` +${list.length - 3} more` : "");
+    if (cell.label === label) continue;
+    await supabase.from("grids").update({ label } as never).eq("id", cell.id);
+    labelled++;
+  }
+  return labelled;
+}
+
+/**
+ * Backfill every building, office and feature of a campus and materialise any
+ * grid cells that hold data. Used by the "Auto-assign grid cells" admin action.
  */
 export async function backfillCampus(campusId: string) {
   const spec = await getCampusSpec(campusId);
   if (!spec) throw new Error("Campus not found");
 
-  const [b, f, g] = await Promise.all([
+  const [b, f, g, rm] = await Promise.all([
     supabase.from("buildings").select("id, lat, lng").eq("campusId", campusId),
     supabase.from("features").select("id, geojson").eq("campusId", campusId),
     supabase.from("grids").select("geocode").eq("campusId", campusId),
+    supabase.from("rooms").select('id, lat, lng, "buildingId"').eq("campusId", campusId),
   ]);
 
   const have = new Set((g.data ?? []).map((r) => r.geocode));
@@ -184,6 +220,29 @@ export async function backfillCampus(campusId: string) {
     await supabase
       .from("features")
       .update({ geocode: code } as never)
+      .eq("id", row.id);
+  }
+
+  // Offices inherit their building's coordinate when they were captured
+  // without one of their own.
+  const bById = new Map((b.data ?? []).map((x) => [x.id, x]));
+  for (const row of (rm.data ?? []) as {
+    id: string;
+    lat: number | null;
+    lng: number | null;
+    buildingId: string | null;
+  }[]) {
+    const host = row.buildingId ? bById.get(row.buildingId) : null;
+    const lat = row.lat ?? host?.lat ?? null;
+    const lng = row.lng ?? host?.lng ?? null;
+    const code = lat != null && lng != null ? geocodeAt(spec, lat, lng) : null;
+    if (code) {
+      needed.add(code);
+      assigned++;
+    } else offGrid++;
+    await supabase
+      .from("rooms")
+      .update({ geocode: code, lat, lng } as never)
       .eq("id", row.id);
   }
 

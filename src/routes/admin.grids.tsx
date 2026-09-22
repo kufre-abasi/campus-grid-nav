@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { backfillCampus, populateCellLabels } from "@/lib/auto-geocode";
 
 export const Route = createFileRoute("/admin/grids")({ component: GridsPage });
 
@@ -25,23 +26,87 @@ interface AuditRow {
   actor?: any;
 }
 
+interface Occupant {
+  geocode?: string | null;
+  name: string;
+}
+
 function GridsPage() {
+  const [campuses, setCampuses] = useState<{ id: string; name: string }[]>([]);
   const [campusId, setCampusId] = useState("");
   const [grids, setGrids] = useState<Grid[]>([]);
+  const [buildings, setBuildings] = useState<Occupant[]>([]);
+  const [rooms, setRooms] = useState<Occupant[]>([]);
+  const [features, setFeatures] = useState<Occupant[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<Grid | null>(null);
   const [history, setHistory] = useState<AuditRow[] | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
 
+  useEffect(() => {
+    api<{ id: string; name: string }[]>("/campus")
+      .then((c) => {
+        setCampuses(c);
+        if (c[0]) setCampusId((v) => v || c[0].id);
+      })
+      .catch((e) => setErr((e as Error).message));
+  }, []);
+
   const load = () => {
     if (!campusId) return;
-    api<Grid[]>(`/grids?campusId=${encodeURIComponent(campusId)}`)
-      .then(setGrids)
+    const cid = encodeURIComponent(campusId);
+    Promise.all([
+      api<Grid[]>(`/grids?campusId=${cid}`),
+      api<Occupant[]>(`/buildings?campusId=${cid}`),
+      api<Occupant[]>(`/rooms?campusId=${cid}`),
+      api<Occupant[]>(`/features?campusId=${cid}`),
+    ])
+      .then(([g, b, r, f]) => {
+        setGrids(g);
+        setBuildings(b);
+        setRooms(r);
+        setFeatures(f);
+      })
       .catch((e) => setErr(e.message));
   };
   useEffect(() => {
     load();
   }, [campusId]);
+
+  /** How many buildings / offices / features sit in each cell. */
+  const counts = useMemo(() => {
+    const m = new Map<string, { b: number; r: number; f: number }>();
+    const bump = (code: string | null | undefined, key: "b" | "r" | "f") => {
+      if (!code) return;
+      const c = m.get(code) ?? { b: 0, r: 0, f: 0 };
+      c[key]++;
+      m.set(code, c);
+    };
+    buildings.forEach((x) => bump(x.geocode, "b"));
+    rooms.forEach((x) => bump(x.geocode, "r"));
+    features.forEach((x) => bump(x.geocode, "f"));
+    return m;
+  }, [buildings, rooms, features]);
+
+  async function refreshCells() {
+    if (!campusId) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await backfillCampus(campusId);
+      const labelled = await populateCellLabels(campusId);
+      setNote(
+        `${res.assigned} record(s) placed, ${res.cellsCreated} cell(s) created, ${labelled} named`,
+      );
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save() {
     if (!editing) return;
@@ -77,16 +142,32 @@ function GridsPage() {
           <h2 className="text-xl font-semibold">Grids</h2>
           <p className="text-sm text-muted-foreground">Edit cells and browse version history.</p>
         </div>
-        <label className="text-sm">
-          <span className="mr-2 text-muted-foreground">Campus ID</span>
-          <input
-            value={campusId}
-            onChange={(e) => setCampusId(e.target.value)}
-            placeholder="cmp_..."
-            className="rounded-md border border-border bg-background px-2 py-1.5"
-          />
-        </label>
+        <div className="flex items-end gap-3">
+          <label className="text-sm">
+            <span className="mr-2 text-muted-foreground">Campus</span>
+            <select
+              value={campusId}
+              onChange={(e) => setCampusId(e.target.value)}
+              className="rounded-md border border-border bg-background px-2 py-1.5"
+            >
+              {campuses.length === 0 && <option value="">No campuses</option>}
+              {campuses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            onClick={refreshCells}
+            disabled={busy || !campusId}
+            className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60"
+          >
+            {busy ? "Working…" : "Refresh cells & names"}
+          </button>
+        </div>
       </div>
+      {note && <p className="text-sm text-emerald-600 dark:text-emerald-400">{note}</p>}
       {err && <p className="text-sm text-destructive">{err}</p>}
 
       <div className="overflow-x-auto rounded-lg border border-border">
@@ -96,7 +177,10 @@ function GridsPage() {
               <th className="px-3 py-2 text-left">Geocode</th>
               <th className="px-3 py-2 text-right">Row/Col</th>
               <th className="px-3 py-2 text-right">Center</th>
-              <th className="px-3 py-2 text-left">Label</th>
+              <th className="px-3 py-2 text-left">What's in it</th>
+              <th className="px-3 py-2 text-right">Buildings</th>
+              <th className="px-3 py-2 text-right">Offices</th>
+              <th className="px-3 py-2 text-right">Features</th>
               <th className="px-3 py-2 text-right">v</th>
               <th className="px-3 py-2" />
             </tr>
@@ -111,7 +195,10 @@ function GridsPage() {
                 <td className="px-3 py-2 text-right font-mono text-xs">
                   {g.centerLat.toFixed(5)}, {g.centerLng.toFixed(5)}
                 </td>
-                <td className="px-3 py-2">{g.label ?? "—"}</td>
+                <td className="max-w-[260px] px-3 py-2">{g.label ?? "—"}</td>
+                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.b ?? 0}</td>
+                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.r ?? 0}</td>
+                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.f ?? 0}</td>
                 <td className="px-3 py-2 text-right">{g.version}</td>
                 <td className="px-3 py-2 text-right space-x-2">
                   <button
@@ -137,8 +224,8 @@ function GridsPage() {
             ))}
             {grids.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
-                  {campusId ? "No grids." : "Enter a campus ID to load grids."}
+                <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground">
+                  {campusId ? "No cells yet — upload data or refresh cells." : "Choose a campus."}
                 </td>
               </tr>
             )}

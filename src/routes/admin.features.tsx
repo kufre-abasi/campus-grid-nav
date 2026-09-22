@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Eye, Trash2, X } from "lucide-react";
 
-export const Route = createFileRoute("/admin/features")({ component: FeaturesPage });
+export const Route = createFileRoute("/admin/features")({ component: FeaturesPanel });
 
 interface Campus {
   id: string;
@@ -20,7 +20,7 @@ interface Feature {
   updatedAt: string;
 }
 
-function FeaturesPage() {
+export function FeaturesPanel() {
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const [campusId, setCampusId] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("");

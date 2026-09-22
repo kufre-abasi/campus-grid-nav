@@ -155,18 +155,26 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
 
   if (rawPath === "/orgs/current/members" && method === "GET") {
     const orgId = await resolveOrgId();
-    const rows = unwrap(
-      await supabase
-        .from("memberships")
-        .select('userId, role, createdAt, profiles:"userId"(id, email, "displayName", "avatarUrl")')
-        .eq("orgId", orgId)
-        .order("createdAt"),
-    );
-    return (rows ?? []).map((r: Record<string, unknown>) => ({
+    // memberships.userId points at auth.users, so there is no embeddable
+    // relationship to profiles — the two reads are joined in JS instead.
+    const rows =
+      unwrap(
+        await supabase
+          .from("memberships")
+          .select('userId, role, createdAt')
+          .eq("orgId", orgId)
+          .order("createdAt"),
+      ) ?? [];
+    const ids = Array.from(new Set(rows.map((r) => r.userId).filter(Boolean))) as string[];
+    const { data: people } = ids.length
+      ? await supabase.from("profiles").select('id, email, displayName, avatarUrl').in("id", ids)
+      : { data: [] };
+    const byId = new Map((people ?? []).map((p) => [p.id, p]));
+    return rows.map((r: Record<string, unknown>) => ({
       userId: r.userId,
       role: r.role,
       createdAt: r.createdAt,
-      user: (r.profiles as unknown) ?? { id: r.userId, email: "unknown" },
+      user: byId.get(r.userId as string) ?? { id: r.userId, email: "unknown" },
     })) as T;
   }
 
@@ -413,6 +421,66 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
     if (seg.length === 2 && method === "DELETE") {
       unwrap(await supabase.from("buildings").delete().eq("id", seg[1]).select("id"));
       await logAudit(orgId, "building.delete", "building", seg[1]);
+      return { ok: true } as T;
+    }
+  }
+
+  // ---------- rooms / offices ----------
+  if (seg[0] === "rooms") {
+    const orgId = await resolveOrgId();
+    if (seg.length === 1 && method === "GET") {
+      let query = supabase.from("rooms").select("*").eq("orgId", orgId).order("name");
+      if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
+      if (q.get("buildingId")) query = query.eq("buildingId", q.get("buildingId")!);
+      if (q.get("q")) query = query.ilike("name", `%${q.get("q")}%`);
+      return (unwrap(await query) ?? []) as T;
+    }
+    if (seg.length === 1 && method === "POST") {
+      const b = body as Record<string, unknown>;
+      // Offices inherit the coordinate (and therefore the cell) of their building.
+      let lat = b.lat as number | undefined;
+      let lng = b.lng as number | undefined;
+      if ((lat == null || lng == null) && b.buildingId) {
+        const { data: host } = await supabase
+          .from("buildings")
+          .select("lat, lng")
+          .eq("id", b.buildingId as string)
+          .maybeSingle();
+        lat = lat ?? host?.lat;
+        lng = lng ?? host?.lng;
+      }
+      const auto = await geocodeBuildingPatch(b.campusId as string, lat, lng);
+      const row = unwrap(
+        await supabase
+          .from("rooms")
+          .insert({
+            ...body,
+            lat: lat ?? null,
+            lng: lng ?? null,
+            geocode: auto?.geocode ?? null,
+            orgId,
+          } as never)
+          .select("*")
+          .single(),
+      ) as { id: string };
+      await logAudit(orgId, "room.create", "room", row.id, body);
+      return row as T;
+    }
+    if (seg.length === 2 && method === "PATCH") {
+      const row = unwrap(
+        await supabase
+          .from("rooms")
+          .update({ ...body, updatedAt: new Date().toISOString() } as never)
+          .eq("id", seg[1])
+          .select("*")
+          .single(),
+      );
+      await logAudit(orgId, "room.update", "room", seg[1], body);
+      return row as T;
+    }
+    if (seg.length === 2 && method === "DELETE") {
+      unwrap(await supabase.from("rooms").delete().eq("id", seg[1]).select("id"));
+      await logAudit(orgId, "room.delete", "room", seg[1]);
       return { ok: true } as T;
     }
   }

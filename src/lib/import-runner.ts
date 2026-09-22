@@ -1,40 +1,230 @@
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
 import { assignGridCell, featureCentroid } from "@/lib/auto-geocode";
+import { DEFAULT_UTM_ZONE, parseCoordinatePair, toLatLng } from "@/lib/coords";
 
-export type ImportKind = "GRIDS" | "BUILDINGS" | "FEATURES";
+export type ImportKind = "GRIDS" | "BUILDINGS" | "ROOMS" | "FEATURES";
 
 export interface RowError {
   row: number;
   message: string;
 }
 
-const HEADERS: Record<ImportKind, string[]> = {
-  GRIDS: ["geocode", "row", "col", "centerLat", "centerLng", "label", "notes"],
-  BUILDINGS: ["name", "category", "lat", "lng", "description"],
-  FEATURES: ["type", "name", "category", "geometryWKT"],
+/* ------------------------------------------------------------------ *
+ * Field definitions — drive both the mapping UI and the row handlers.
+ * ------------------------------------------------------------------ */
+
+export interface FieldDef {
+  key: string;
+  label: string;
+  required?: boolean;
+  hint?: string;
+}
+
+export const FIELDS: Record<ImportKind, FieldDef[]> = {
+  GRIDS: [
+    { key: "geocode", label: "Cell code", required: true, hint: "e.g. SQ12" },
+    { key: "row", label: "Row" },
+    { key: "col", label: "Column" },
+    { key: "lat", label: "Latitude / Northing" },
+    { key: "lng", label: "Longitude / Easting" },
+    { key: "label", label: "Cell name" },
+    { key: "notes", label: "Notes" },
+  ],
+  BUILDINGS: [
+    { key: "name", label: "Building name", required: true },
+    { key: "code", label: "Building ID", hint: "e.g. ADMIN1, ENG_1 — links offices to it" },
+    { key: "category", label: "Category" },
+    { key: "faculty", label: "Faculty" },
+    { key: "description", label: "Description" },
+    { key: "coordinate", label: "Coordinate (one cell)", hint: '"386325.00,557415.00"' },
+    { key: "lat", label: "Latitude / Northing (N)" },
+    { key: "lng", label: "Longitude / Easting (E)" },
+  ],
+  ROOMS: [
+    { key: "name", label: "Office / room name", required: true },
+    { key: "buildingCode", label: "Building ID", hint: "matches the building's ID" },
+    { key: "buildingName", label: "Building name", hint: "used when no ID is given" },
+    { key: "floor", label: "Floor" },
+    { key: "code", label: "Room code" },
+    { key: "category", label: "Category", hint: "office, lecture hall, library…" },
+    { key: "faculty", label: "Faculty" },
+    { key: "department", label: "Department" },
+    { key: "capacity", label: "Capacity / desks" },
+    { key: "coordinate", label: "Coordinate (one cell)" },
+    { key: "lat", label: "Latitude / Northing (N)" },
+    { key: "lng", label: "Longitude / Easting (E)" },
+  ],
+  FEATURES: [
+    { key: "name", label: "Feature name", required: true },
+    { key: "type", label: "Type", hint: "POINT, LINE or POLYGON" },
+    { key: "category", label: "Category", hint: "streetlight, road, footpath…" },
+    { key: "geometryWKT", label: "Geometry (WKT)" },
+    { key: "coordinate", label: "Coordinate (one cell)" },
+    { key: "lat", label: "Latitude / Northing (N)" },
+    { key: "lng", label: "Longitude / Easting (E)" },
+  ],
 };
+
+/** Header aliases used to pre-fill the mapping from real survey sheets. */
+const ALIASES: Record<string, string[]> = {
+  // Ordered by preference — the earliest alias that appears in the sheet wins.
+  name: [
+    "room name",
+    "name_of_office",
+    "name of office",
+    "office name",
+    "office",
+    "name",
+    "bld name",
+    "building name",
+    "rd__name",
+    "feature name",
+  ],
+  code: ["code", "room code", "off_id", "bld_id", "bld_ id", "building id", "strl_id", "ep_id", "rd__id"],
+  buildingCode: ["bld_id", "bld_ id", "building id", "building code"],
+  buildingName: ["bld name", "building name"],
+  floor: ["floor"],
+  category: ["category", "type", "feature type"],
+  faculty: ["faculty", "fac_id"],
+  department: ["department", "dept_id"],
+  capacity: ["capacity", "desk", "desks", "no_of_rooms", "no_of_rooms occupied"],
+  coordinate: ["coordinate", "coordinate(x,y)", "coordinates"],
+  lat: ["lat", "latitude", "northing", "northing (n)", "northings", "n"],
+  lng: ["lng", "lon", "long", "longitude", "easting", "easting (e)", "eastings", "e"],
+  geometryWKT: ["geometrywkt", "wkt", "geometry"],
+  geocode: ["geocode", "cell", "cell code", "sq"],
+  row: ["row"],
+  col: ["col", "column"],
+  label: ["label", "cell name"],
+  notes: ["notes", "note", "remark"],
+  type: ["type", "feature type"],
+  description: ["description", "remark", "notes"],
+};
+
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Best-guess mapping of target fields to the sheet's headers. */
+export function suggestMapping(kind: ImportKind, headers: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const taken = new Set<string>();
+  for (const f of FIELDS[kind]) {
+    const alias = ALIASES[f.key] ?? [f.key];
+    // Pick the header matching the highest-priority alias, not the first column.
+    const hit = headers
+      .filter((h) => h && !taken.has(h) && alias.includes(norm(h)))
+      .sort((a, b) => alias.indexOf(norm(a)) - alias.indexOf(norm(b)))[0];
+    if (hit) {
+      out[f.key] = hit;
+      taken.add(hit);
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ *
+ * Workbook reading
+ * ------------------------------------------------------------------ */
+
+export interface SheetData {
+  name: string;
+  /** Raw grid of the sheet, so any row can be chosen as the header row. */
+  matrix: unknown[][];
+}
+
+export async function readWorkbook(file: File): Promise<SheetData[]> {
+  const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  return wb.SheetNames.map((name) => ({
+    name,
+    matrix: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], {
+      header: 1,
+      defval: "",
+      blankrows: false,
+    }),
+  }));
+}
+
+/** Row index (0-based) that most likely holds the column titles. */
+export function guessHeaderRow(matrix: unknown[][]): number {
+  let best = 0;
+  let bestScore = -1;
+  for (let i = 0; i < Math.min(matrix.length, 10); i++) {
+    const cells = (matrix[i] ?? []).filter((c) => String(c ?? "").trim() !== "");
+    const texty = cells.filter((c) => typeof c === "string").length;
+    const score = cells.length + texty;
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+export function headersOf(matrix: unknown[][], headerRow: number): string[] {
+  return (matrix[headerRow] ?? []).map((c) => String(c ?? "").trim());
+}
+
+export function rowsOf(matrix: unknown[][], headerRow: number): Record<string, unknown>[] {
+  const headers = headersOf(matrix, headerRow);
+  const out: Record<string, unknown>[] = [];
+  for (let i = headerRow + 1; i < matrix.length; i++) {
+    const r = matrix[i] ?? [];
+    const obj: Record<string, unknown> = {};
+    let any = false;
+    headers.forEach((h, c) => {
+      if (!h) return;
+      const v = r[c];
+      obj[h] = v;
+      if (String(v ?? "").trim() !== "") any = true;
+    });
+    if (any) out.push(obj);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ *
+ * Templates
+ * ------------------------------------------------------------------ */
 
 const SAMPLE: Record<ImportKind, (string | number)[]> = {
-  GRIDS: ["SQ1", 0, 0, 5.1471, 7.9028, "North gate block", ""],
-  BUILDINGS: ["Main Library", "academic", 5.1473, 7.903, "Central library"],
-  FEATURES: ["POINT", "Main Gate", "entrance", "POINT(7.9028 5.1471)"],
+  GRIDS: ["SQ1", 0, 0, 5.0407, 7.9768, "North gate block", ""],
+  BUILDINGS: ["Central Administrative Block", "ADMIN1", "administration", "", "", "386593.35,557008.59", "", ""],
+  ROOMS: [
+    "Directorate of Academic Planning",
+    "ADMIN1",
+    "Central Administrative Block",
+    "GROUND FLOOR",
+    "",
+    "office",
+    "",
+    "",
+    5,
+    "",
+    "",
+    "",
+  ],
+  FEATURES: ["Ring Road", "LINE", "road", "LINESTRING(7.9745 5.0421, 7.9748 5.0409)", "", "", ""],
 };
 
-/** Builds a downloadable .xlsx template for the given import kind. */
 export function downloadTemplate(kind: ImportKind) {
-  const ws = XLSX.utils.aoa_to_sheet([HEADERS[kind], SAMPLE[kind]]);
+  const headers = FIELDS[kind].map((f) => f.label);
+  const keys = FIELDS[kind].map((f) => f.key);
+  const ws = XLSX.utils.aoa_to_sheet([keys, headers, SAMPLE[kind]]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, kind.toLowerCase());
   XLSX.writeFile(wb, `${kind.toLowerCase()}-template.xlsx`);
 }
 
+/* ------------------------------------------------------------------ *
+ * Import execution
+ * ------------------------------------------------------------------ */
+
 function num(v: unknown) {
-  const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
+  const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[^\d.\-]/g, ""));
   return Number.isFinite(n) ? n : null;
 }
+const str = (v: unknown) => String(v ?? "").trim();
 
-/** Minimal WKT → GeoJSON for POINT / LINESTRING / POLYGON. */
 function wktToGeoJson(wkt: string) {
   const m = /^\s*(POINT|LINESTRING|POLYGON)\s*\((.*)\)\s*$/i.exec(wkt);
   if (!m) throw new Error("Invalid WKT geometry");
@@ -51,19 +241,34 @@ function wktToGeoJson(wkt: string) {
   return { type: "Polygon", coordinates: [ring.split(",").map(pair)] };
 }
 
-interface RunArgs {
+export interface MappedImportArgs {
   kind: ImportKind;
   orgId: string;
   campusId: string;
   file: File;
+  sheetName?: string;
+  headerRow?: number;
+  /** target field key → sheet header */
+  mapping: Record<string, string>;
+  utmZone?: number;
 }
 
 /**
- * Parses an uploaded workbook in the browser, validates each row, applies it to
- * Lovable Cloud and records an import job + audit entry. Rows are applied
- * individually so a single bad row never aborts the whole file.
+ * Applies a mapped workbook to Lovable Cloud one row at a time, so a single bad
+ * row never aborts the file. Coordinates may arrive as degrees, as UTM metres
+ * in separate E/N columns, or as one combined "x,y" cell — all are normalised
+ * to WGS84 and auto-assigned to a grid cell.
  */
-export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
+export async function runMappedImport({
+  kind,
+  orgId,
+  campusId,
+  file,
+  sheetName,
+  headerRow,
+  mapping,
+  utmZone = DEFAULT_UTM_ZONE,
+}: MappedImportArgs) {
   const { data: userRes } = await supabase.auth.getUser();
   const userId = userRes.user?.id ?? null;
 
@@ -75,7 +280,7 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
       kind,
       status: "RUNNING",
       filename: file.name,
-      createdBy: userId,
+      userId,
     } as never)
     .select("id")
     .single()) as { data: { id: string }; error: { message: string } | null };
@@ -86,48 +291,83 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
   let updated = 0;
   let total = 0;
 
+  const pick = (r: Record<string, unknown>, key: string) =>
+    mapping[key] ? r[mapping[key]] : undefined;
+
+  /** Coordinate for a row from any of the mapped coordinate columns. */
+  const coordOf = (r: Record<string, unknown>) => {
+    const combined = pick(r, "coordinate");
+    if (str(combined)) {
+      const p = parseCoordinatePair(combined, utmZone);
+      if (p) return p;
+    }
+    return toLatLng(num(pick(r, "lat")), num(pick(r, "lng")), utmZone);
+  };
+
   try {
-    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+    const sheets = await readWorkbook(file);
+    const sheet = sheets.find((s) => s.name === sheetName) ?? sheets[0];
+    if (!sheet) throw new Error("Workbook has no sheets");
+    const hr = headerRow ?? guessHeaderRow(sheet.matrix);
+    const rows = rowsOf(sheet.matrix, hr);
     total = rows.length;
+
+    // Buildings touched in this run, so office rows can attach to them and
+    // inherit their coordinate when the office row has none.
+    const buildingCache = new Map<string, { id: string; lat: number; lng: number } | null>();
+
+    async function findBuilding(code: string, name: string) {
+      const key = `${code}|${name}`.toLowerCase();
+      if (buildingCache.has(key)) return buildingCache.get(key)!;
+      let found: { id: string; lat: number; lng: number } | null = null;
+      if (code) {
+        const { data } = await supabase
+          .from("buildings")
+          .select("id, lat, lng")
+          .eq("campusId", campusId)
+          .eq("code", code)
+          .maybeSingle();
+        found = (data as typeof found) ?? null;
+      }
+      if (!found && name) {
+        const { data } = await supabase
+          .from("buildings")
+          .select("id, lat, lng")
+          .eq("campusId", campusId)
+          .ilike("name", name)
+          .maybeSingle();
+        found = (data as typeof found) ?? null;
+      }
+      buildingCache.set(key, found);
+      return found;
+    }
 
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
-      const line = i + 2; // header is line 1
+      const line = hr + 2 + i;
       try {
         if (kind === "GRIDS") {
-          const geocode = String(r.geocode ?? "").trim();
-          const row = num(r.row);
-          const col = num(r.col);
-          const centerLat = num(r.centerLat);
-          const centerLng = num(r.centerLng);
-          if (!geocode) throw new Error("geocode is required");
-          if (row === null || col === null) throw new Error("row and col must be numbers");
-          if (centerLat === null || centerLng === null)
-            throw new Error("centerLat and centerLng must be numbers");
-          if (centerLat < -90 || centerLat > 90) throw new Error("centerLat out of range");
-          if (centerLng < -180 || centerLng > 180) throw new Error("centerLng out of range");
-
+          const geocode = str(pick(r, "geocode"));
+          if (!geocode) throw new Error("Cell code is required");
+          const c = coordOf(r);
+          if (!c) throw new Error("A valid coordinate is required");
           const { data: existing } = await supabase
             .from("grids")
             .select("id, version")
             .eq("campusId", campusId)
             .eq("geocode", geocode)
             .maybeSingle();
-
           const payload = {
             orgId,
             campusId,
             geocode,
-            row,
-            col,
-            centerLat,
-            centerLng,
-            label: String(r.label ?? "") || undefined,
-            notes: String(r.notes ?? "") || undefined,
+            row: num(pick(r, "row")) ?? 0,
+            col: num(pick(r, "col")) ?? 0,
+            centerLat: c.lat,
+            centerLng: c.lng,
+            label: str(pick(r, "label")) || undefined,
+            notes: str(pick(r, "notes")) || undefined,
           };
-
           if (existing) {
             const { error } = await supabase
               .from("grids")
@@ -145,110 +385,202 @@ export async function runImport({ kind, orgId, campusId, file }: RunArgs) {
             created++;
           }
         } else if (kind === "BUILDINGS") {
-          const name = String(r.name ?? "").trim();
-          const lat = num(r.lat);
-          const lng = num(r.lng);
-          if (!name) throw new Error("name is required");
-          if (lat === null || lat < -90 || lat > 90) throw new Error("lat is invalid");
-          if (lng === null || lng < -180 || lng > 180) throw new Error("lng is invalid");
-
-          // Grid cell is assigned automatically from the coordinate.
-          const auto = await assignGridCell(campusId, lat, lng);
-
+          const name = str(pick(r, "name"));
+          if (!name) throw new Error("Building name is required");
+          const c = coordOf(r);
+          if (!c) throw new Error("A valid coordinate is required");
+          const code = str(pick(r, "code")) || null;
+          const auto = await assignGridCell(campusId, c.lat, c.lng);
           const payload = {
             orgId,
             campusId,
             name,
-            category: String(r.category ?? "") || undefined,
-            lat,
-            lng,
-            description: String(r.description ?? "") || undefined,
+            code,
+            category: str(pick(r, "category")) || "general",
+            faculty: str(pick(r, "faculty")) || null,
+            description: str(pick(r, "description")) || null,
+            lat: c.lat,
+            lng: c.lng,
             geocode: auto.geocode,
             campusGeocode: auto.geocode,
+            updatedAt: new Date().toISOString(),
           };
-
-          const { data: existing } = await supabase
-            .from("buildings")
-            .select("id")
-            .eq("campusId", campusId)
-            .eq("name", name)
-            .maybeSingle();
-
+          const existing = await findBuilding(code ?? "", name);
           if (existing) {
             const { error } = await supabase
               .from("buildings")
-              .update({ ...payload, updatedAt: new Date().toISOString() })
+              .update(payload as never)
               .eq("id", existing.id);
             if (error) throw new Error(error.message);
             updated++;
           } else {
-            const { error } = await supabase.from("buildings").insert(payload);
+            const { data, error } = await supabase
+              .from("buildings")
+              .insert(payload as never)
+              .select("id")
+              .single();
+            if (error) throw new Error(error.message);
+            buildingCache.set(`${code ?? ""}|${name}`.toLowerCase(), {
+              id: (data as { id: string }).id,
+              lat: c.lat,
+              lng: c.lng,
+            });
+            created++;
+          }
+        } else if (kind === "ROOMS") {
+          const name = str(pick(r, "name"));
+          if (!name) throw new Error("Office name is required");
+          const bCode = str(pick(r, "buildingCode"));
+          const bName = str(pick(r, "buildingName"));
+          let building = await findBuilding(bCode, bName);
+          let c = coordOf(r);
+
+          // Auto-create the parent building the first time we meet its ID.
+          if (!building && (bCode || bName) && c) {
+            const auto = await assignGridCell(campusId, c.lat, c.lng);
+            const { data, error } = await supabase
+              .from("buildings")
+              .insert({
+                orgId,
+                campusId,
+                name: bName || bCode,
+                code: bCode || null,
+                category: "general",
+                lat: c.lat,
+                lng: c.lng,
+                geocode: auto.geocode,
+                campusGeocode: auto.geocode,
+              } as never)
+              .select("id")
+              .single();
+            if (error) throw new Error(error.message);
+            building = { id: (data as { id: string }).id, lat: c.lat, lng: c.lng };
+            buildingCache.set(`${bCode}|${bName}`.toLowerCase(), building);
+            created++;
+          }
+          if (!c && building) c = { lat: building.lat, lng: building.lng };
+          if (!building && !c)
+            throw new Error("No coordinate and no known building to attach this office to");
+
+          const auto = c ? await assignGridCell(campusId, c.lat, c.lng) : null;
+          const payload = {
+            orgId,
+            campusId,
+            buildingId: building?.id ?? null,
+            name,
+            code: str(pick(r, "code")) || null,
+            floor: str(pick(r, "floor")) || null,
+            category: str(pick(r, "category")) || "office",
+            faculty: str(pick(r, "faculty")) || null,
+            department: str(pick(r, "department")) || null,
+            capacity: num(pick(r, "capacity")),
+            lat: c?.lat ?? null,
+            lng: c?.lng ?? null,
+            geocode: auto?.geocode ?? null,
+            updatedAt: new Date().toISOString(),
+          };
+          const { data: existing } = await supabase
+            .from("rooms")
+            .select("id")
+            .eq("campusId", campusId)
+            .eq("name", name)
+            .eq("buildingId", building?.id ?? "")
+            .maybeSingle();
+          if (existing) {
+            const { error } = await supabase
+              .from("rooms")
+              .update(payload as never)
+              .eq("id", (existing as { id: string }).id);
+            if (error) throw new Error(error.message);
+            updated++;
+          } else {
+            const { error } = await supabase.from("rooms").insert(payload as never);
             if (error) throw new Error(error.message);
             created++;
           }
         } else {
-          const type = String(r.type ?? "")
-            .trim()
-            .toUpperCase();
-          if (!["POINT", "LINE", "LINESTRING", "POLYGON"].includes(type))
-            throw new Error("type must be POINT, LINE or POLYGON");
-          const geojson = wktToGeoJson(String(r.geometryWKT ?? ""));
-          const c = featureCentroid(geojson);
-          const auto = c
-            ? await assignGridCell(campusId, c.lat, c.lng)
-            : { geocode: null as string | null };
-          const { error } = await supabase.from("features").insert({
+          const name = str(pick(r, "name"));
+          if (!name) throw new Error("Feature name is required");
+          const wkt = str(pick(r, "geometryWKT"));
+          let geojson: unknown;
+          let type = str(pick(r, "type")).toUpperCase();
+          if (wkt) {
+            geojson = wktToGeoJson(wkt);
+            type = type || ((geojson as { type: string }).type === "Point" ? "POINT" : "LINE");
+          } else {
+            const c = coordOf(r);
+            if (!c) throw new Error("Provide WKT geometry or a coordinate");
+            geojson = { type: "Point", coordinates: [c.lng, c.lat] };
+            type = "POINT";
+          }
+          if (!["POINT", "LINE", "POLYGON"].includes(type)) type = "POINT";
+          const centroid = featureCentroid(geojson);
+          const auto = centroid ? await assignGridCell(campusId, centroid.lat, centroid.lng) : null;
+          const payload = {
             orgId,
             campusId,
-            type: type === "LINESTRING" ? "LINE" : type,
-            name: String(r.name ?? "") || "Untitled",
-            category: String(r.category ?? "") || undefined,
+            name,
+            type,
+            category: str(pick(r, "category")) || "general",
             geojson: geojson as never,
-            geocode: auto.geocode,
-            createdBy: userId,
-          });
-          if (error) throw new Error(error.message);
-          created++;
+            geocode: auto?.geocode ?? null,
+            updatedAt: new Date().toISOString(),
+          };
+          const { data: existing } = await supabase
+            .from("features")
+            .select("id")
+            .eq("campusId", campusId)
+            .eq("name", name)
+            .maybeSingle();
+          if (existing) {
+            const { error } = await supabase
+              .from("features")
+              .update(payload as never)
+              .eq("id", (existing as { id: string }).id);
+            if (error) throw new Error(error.message);
+            updated++;
+          } else {
+            const { error } = await supabase.from("features").insert(payload as never);
+            if (error) throw new Error(error.message);
+            created++;
+          }
         }
       } catch (e) {
-        errors.push({ row: line, message: e instanceof Error ? e.message : String(e) });
+        errors.push({ row: line, message: (e as Error).message });
       }
     }
 
     await supabase
       .from("import_jobs")
       .update({
-        status: errors.length === total && total > 0 ? "FAILED" : "COMPLETED",
+        status: errors.length && created + updated === 0 ? "FAILED" : "COMPLETED",
         totalRows: total,
         createdCount: created,
         updatedCount: updated,
         errorCount: errors.length,
-        errors,
-        finishedAt: new Date().toISOString(),
-      } as never)
+        errors: errors as never,
+      })
       .eq("id", job.id);
+
+    await supabase.from("audit_logs").insert({
+      orgId,
+      userId,
+      action: "import.run",
+      entity: kind,
+      entityId: job.id,
+      diff: { created, updated, errors: errors.length, file: file.name } as never,
+    });
+
+    return { jobId: job.id, total, created, updated, errors };
   } catch (e) {
     await supabase
       .from("import_jobs")
       .update({
         status: "FAILED",
-        totalRows: total,
-        errorCount: errors.length + 1,
-        errors: [...errors, { row: 0, message: e instanceof Error ? e.message : String(e) }],
-        finishedAt: new Date().toISOString(),
-      } as never)
+        errorCount: 1,
+        errors: [{ row: 0, message: (e as Error).message }] as never,
+      })
       .eq("id", job.id);
     throw e;
   }
-
-  await supabase.from("audit_logs").insert({
-    orgId,
-    userId,
-    action: "import.run",
-    entity: "import_job",
-    entityId: job.id,
-    diff: { kind, filename: file.name, created, updated, errors: errors.length } as never,
-  });
-
-  return { jobId: job.id, created, updated, errors };
 }

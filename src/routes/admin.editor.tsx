@@ -2,12 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, auth } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
-import { cellDegrees } from "@/lib/grid-builder";
+import { cellDegrees, gridCoverage, type GridSpec } from "@/lib/grid-builder";
+import GridAreaPicker from "@/components/GridAreaPicker";
+import { backfillCampus, clearSpecCache, populateCellLabels } from "@/lib/auto-geocode";
 import type { Grid as MapGrid } from "@/lib/campus-data";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
 import { type BasemapId } from "@/lib/basemaps";
 import BasemapPicker from "@/components/BasemapPicker";
-import { Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
+import { Grid3x3, Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
@@ -98,7 +100,9 @@ function EditorPage() {
   const [pending, setPending] = useState<[number, number][]>([]);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Custom");
-  const [mode, setMode] = useState<"feature" | "building">("feature");
+  const [mode, setMode] = useState<"feature" | "building" | "grid">("feature");
+  const [gridSpec, setGridSpec] = useState<GridSpec | null>(null);
+  const [gridNote, setGridNote] = useState<string | null>(null);
   const [buildingLoc, setBuildingLoc] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -135,6 +139,60 @@ function EditorPage() {
       .catch((e) => setErr(e.message));
   };
   useEffect(reload, [campusId]);
+
+  // Keep the grid-tracing spec in step with the selected campus.
+  useEffect(() => {
+    if (!campus) return setGridSpec(null);
+    setGridSpec({
+      centerLat: campus.centerLat,
+      centerLng: campus.centerLng,
+      rows: campus.gridRows ?? 10,
+      cols: campus.gridCols ?? 10,
+      sizeM: campus.gridSizeM ?? 50,
+    });
+  }, [campusId, campus?.centerLat, campus?.centerLng, campus?.gridRows, campus?.gridCols, campus?.gridSizeM]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Save the traced area on the campus, materialise its cells and name them. */
+  async function saveGridArea() {
+    if (!gridSpec || !campusId) return;
+    setBusy(true);
+    setGridNote(null);
+    try {
+      await api(`/campus/${campusId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          centerLat: gridSpec.centerLat,
+          centerLng: gridSpec.centerLng,
+          gridRows: gridSpec.rows,
+          gridCols: gridSpec.cols,
+          gridSizeM: gridSpec.sizeM,
+        }),
+      });
+      clearSpecCache(campusId);
+      const res = await backfillCampus(campusId);
+      const labelled = await populateCellLabels(campusId);
+      setGridNote(`${res.cellsCreated} cell(s) created, ${labelled} named`);
+      setCampuses((cs) =>
+        cs.map((c) =>
+          c.id === campusId
+            ? {
+                ...c,
+                centerLat: gridSpec.centerLat,
+                centerLng: gridSpec.centerLng,
+                gridRows: gridSpec.rows,
+                gridCols: gridSpec.cols,
+                gridSizeM: gridSpec.sizeM,
+              }
+            : c,
+        ),
+      );
+      reload();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   /** Grid rectangles for the selected campus (cell size drives the bounds). */
   const gridsForMap: MapGrid[] = useMemo(() => {
@@ -351,7 +409,60 @@ function EditorPage() {
             >
               <MapPin className="inline h-3.5 w-3.5" /> Building
             </button>
+            <button
+              onClick={() => setMode("grid")}
+              className={`flex-1 rounded px-2 py-1 ${mode === "grid" ? "bg-background shadow-sm" : "text-muted-foreground"}`}
+            >
+              <Grid3x3 className="inline h-3.5 w-3.5" /> Grid
+            </button>
           </div>
+
+          {mode === "grid" && gridSpec && (
+            <div className="space-y-3 text-sm">
+              <p className="text-xs text-muted-foreground">
+                Click or drag on the map to move the grid, drag the corner handle to resize. Cells
+                are created and named from whatever falls inside.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["Rows", "rows"],
+                    ["Columns", "cols"],
+                    ["Cell (m)", "sizeM"],
+                  ] as const
+                ).map(([label, key]) => (
+                  <label key={key} className="flex flex-col text-xs">
+                    <span className="mb-1 text-muted-foreground">{label}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={gridSpec[key]}
+                      onChange={(e) =>
+                        setGridSpec({ ...gridSpec, [key]: Math.max(1, Number(e.target.value)) })
+                      }
+                      className="rounded-md border border-border bg-background px-2 py-1"
+                    />
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {gridSpec.rows * gridSpec.cols} cells ·{" "}
+                {gridCoverage(gridSpec).widthM.toFixed(0)}m ×{" "}
+                {gridCoverage(gridSpec).heightM.toFixed(0)}m
+              </p>
+              <button
+                onClick={saveGridArea}
+                disabled={busy}
+                className="w-full rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60"
+              >
+                {busy ? "Saving…" : "Save grid area"}
+              </button>
+              {gridNote && (
+                <p className="text-xs text-emerald-600 dark:text-emerald-400">{gridNote}</p>
+              )}
+            </div>
+          )}
+
 
           {mode === "feature" && (
             <>
@@ -510,6 +621,13 @@ function EditorPage() {
 
         {/* Map */}
         <div className="relative h-[70vh] overflow-hidden rounded-lg border border-border">
+          {mode === "grid" && gridSpec ? (
+            <GridAreaPicker
+              spec={gridSpec}
+              theme={theme === "dark" ? "dark" : "light"}
+              onChange={setGridSpec}
+            />
+          ) : (
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -550,6 +668,7 @@ function EditorPage() {
               }}
             />
           </Suspense>
+          )}
           {buildingLoc && (
             <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-primary/40 bg-primary/15 px-2 py-1 text-xs text-primary backdrop-blur">
               <MapPin className="mr-1 inline h-3 w-3" /> New building here
