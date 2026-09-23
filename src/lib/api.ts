@@ -313,7 +313,13 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   if (seg[0] === "grids") {
     const orgId = await resolveOrgId();
     if (seg.length === 1 && method === "GET") {
-      let query = supabase.from("grids").select("*").eq("orgId", orgId).order("row").order("col");
+      let query = supabase
+        .from("grids")
+        .select("*")
+        .eq("orgId", orgId)
+        .order("row")
+        .order("col")
+        .range(0, 9999);
       if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
       return (unwrap(await query) ?? []) as T;
     }

@@ -314,7 +314,7 @@ function GridsPage() {
               <tr key={g.id} className="border-t border-border">
                 <td className="px-3 py-2 font-mono">{g.geocode}</td>
                 <td className="px-3 py-2 text-right">
-                  {g.row}/{g.col}
+                  {rowLabel(g.row)}/{String(g.col + 1).padStart(2, "0")}
                 </td>
                 <td className="px-3 py-2 text-right font-mono text-xs">
                   {g.centerLat.toFixed(5)}, {g.centerLng.toFixed(5)}
