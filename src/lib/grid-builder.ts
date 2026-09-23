@@ -1,7 +1,7 @@
 /**
  * Grid geometry helpers shared by the campus creation form and the map picker.
  * A campus grid is a rows x cols block of square cells (`sizeM` metres a side)
- * centred on the campus centroid. Cells are numbered SQ1..SQn, row-major.
+ * centred on the campus centroid. Cells are coded <AREA>-<ROW LETTER><COL NUMBER>, e.g. UNIUYO-MC-A01.
  */
 
 export const M_PER_DEG_LAT = 111_320;
@@ -104,7 +104,7 @@ export function gridBounds(spec: GridSpec): [[number, number], [number, number]]
   ];
 }
 
-/** Build every cell of the grid, row-major with SQ geocodes. */
+/** Build every cell of the grid, row-major with structured geocodes. */
 export function buildGridCells(spec: GridSpec): GridCell[] {
   const { dLat, dLng } = cellDegrees(spec);
   const [[south, west]] = gridBounds(spec);
@@ -169,7 +169,7 @@ export interface ExistingCell {
   centerLng: number;
 }
 
-/** Which SQ cell of `spec` a coordinate falls in (null when outside). */
+/** Which cell of `spec` a coordinate falls in (null when outside). */
 export function geocodeAt(spec: GridSpec, lat: number, lng: number): string | null {
   const { dLat, dLng } = cellDegrees(spec);
   const [[south, west]] = gridBounds(spec);

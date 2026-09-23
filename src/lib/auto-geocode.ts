@@ -4,13 +4,20 @@
  * Admins only feed coordinates (typed in, drawn on the map, or uploaded in a
  * spreadsheet). Every write of a building or feature runs through here, which:
  *   1. loads the campus grid spec (centre + rows/cols/cell size),
- *   2. works out which SQ cell the coordinate falls into,
+ *   2. works out which grid cell the coordinate falls into,
  *   3. makes sure that cell exists as a row in `grids` (created on demand),
  *   4. returns the geocode so it can be stamped on the record.
  */
 
 import { supabase } from "@/integrations/supabase/client";
-import { buildGridCells, cellDegrees, geocodeAt, gridBounds, type GridSpec } from "./grid-builder";
+import {
+  buildGridCells,
+  cellDegrees,
+  deriveAreaCode,
+  geocodeAt,
+  gridBounds,
+  type GridSpec,
+} from "./grid-builder";
 
 export interface CampusSpec extends GridSpec {
   id: string;
@@ -32,7 +39,9 @@ export async function getCampusSpec(campusId: string): Promise<CampusSpec | null
   if (hit && Date.now() - hit.at < TTL) return hit.spec;
   const { data } = await supabase
     .from("campuses")
-    .select('id, "orgId", name, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM"')
+    .select(
+      'id, "orgId", name, code, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM"',
+    )
     .eq("id", campusId)
     .maybeSingle();
   if (!data) return null;
@@ -45,6 +54,7 @@ export async function getCampusSpec(campusId: string): Promise<CampusSpec | null
     rows: data.gridRows ?? 10,
     cols: data.gridCols ?? 10,
     sizeM: data.gridSizeM ?? 50,
+    code: (data as { code?: string | null }).code || deriveAreaCode(data.name),
   };
   cache.set(campusId, { spec, at: Date.now() });
   return spec;

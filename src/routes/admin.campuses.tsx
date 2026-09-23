@@ -10,6 +10,8 @@ import {
   cellsToCsv,
   cellsToGeoJson,
   downloadText,
+  deriveAreaCode,
+  normalizeAreaCode,
   type GridSpec,
   type ExistingCell,
 } from "@/lib/grid-builder";
@@ -51,6 +53,7 @@ interface Campus {
   publishedAt?: string | null;
   version?: number;
   updatedAt?: string | null;
+  code?: string | null;
 }
 
 const DEFAULT_SPEC: GridSpec = {
@@ -59,6 +62,7 @@ const DEFAULT_SPEC: GridSpec = {
   rows: 10,
   cols: 10,
   sizeM: 50,
+  code: "UNIUYO-MC",
 };
 
 const campusSchema = z
@@ -149,7 +153,7 @@ function CampusesPage() {
   }
 
   /**
-   * Insert cells, skipping any SQ code that already exists for the campus.
+   * Insert cells, skipping any geocode that already exists for the campus.
    * The database also enforces uniqueness on (campusId, geocode), so this is a
    * friendly pre-check that reports conflicts instead of failing the batch.
    */
@@ -199,6 +203,7 @@ function CampusesPage() {
           gridRows: spec.rows,
           gridCols: spec.cols,
           gridSizeM: spec.sizeM,
+          code: normalizeAreaCode(spec.code),
         }),
       });
       const res = await insertCells(campus.id, auth.orgId, cells);
@@ -235,6 +240,7 @@ function CampusesPage() {
           gridRows: spec.rows,
           gridCols: spec.cols,
           gridSizeM: spec.sizeM,
+          code: normalizeAreaCode(spec.code),
         }),
       });
 
@@ -306,6 +312,7 @@ function CampusesPage() {
       rows: c.gridRows ?? 10,
       cols: c.gridCols ?? 10,
       sizeM: c.gridSizeM ?? 50,
+      code: c.code || deriveAreaCode(c.name),
     });
     await loadExisting(c.id).catch((e) => setErr(e.message));
   }
@@ -456,6 +463,20 @@ function CampusesPage() {
             />
           </label>
           <label className="block">
+            <span className="text-muted-foreground">Study area code</span>
+            <input
+              value={spec.code ?? ""}
+              maxLength={24}
+              onChange={(e) => setSpec({ ...spec, code: e.target.value.toUpperCase() })}
+              onBlur={() => setSpec((s) => ({ ...s, code: normalizeAreaCode(s.code) }))}
+              placeholder="UNIUYO-MC"
+              className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono"
+            />
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Prefix for every cell code — e.g. {normalizeAreaCode(spec.code)}-A01.
+            </span>
+          </label>
+          <label className="block">
             <span className="text-muted-foreground">Base address</span>
             <textarea
               value={address}
@@ -541,8 +562,8 @@ function CampusesPage() {
             </label>
           </div>
           <p className="text-xs text-muted-foreground">
-            {cellCount} cells · {coverage.widthM} m × {coverage.heightM} m coverage (SQ1–SQ
-            {cellCount})
+            {cellCount} cells · {coverage.widthM} m × {coverage.heightM} m coverage (
+            {cells[0]?.geocode ?? "—"} – {cells[cells.length - 1]?.geocode ?? "—"})
           </p>
 
           {editing && plan && (
@@ -610,7 +631,10 @@ function CampusesPage() {
                 label="Centroid"
                 value={`${spec.centerLat.toFixed(6)}, ${spec.centerLng.toFixed(6)}`}
               />
-              <Info label="Codes" value={`SQ1 – SQ${cellCount}`} />
+              <Info
+                label="Codes"
+                value={`${cells[0]?.geocode ?? "—"} – ${cells[cells.length - 1]?.geocode ?? "—"}`}
+              />
               <Info label="Address" value={address.trim() || "—"} />
             </div>
             {editing && plan && (

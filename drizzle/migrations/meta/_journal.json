@@ -15,6 +15,13 @@
       "when": 1790079688470,
       "tag": "0001_create_rooms_and_building_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790167494329,
+      "tag": "0002_add_campus_area_code",
+      "breakpoints": true
     }
   ]
 }

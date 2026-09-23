@@ -75,6 +75,7 @@ export const ensureWorkspace = createServerFn({ method: "POST" })
       await supabaseAdmin.from("campuses").insert({
         orgId: org.id,
         name: "University of Uyo — Main Campus",
+        code: "UNIUYO-MC",
         centerLat: 5.040782,
         centerLng: 7.976847,
       });
@@ -225,6 +226,7 @@ export const seedDemoAccounts = createServerFn({ method: "POST" }).handler(async
       .insert({
         orgId,
         name: "University of Uyo — Main Campus",
+        code: "UNIUYO-MC",
         centerLat: 5.040782,
         centerLng: 7.976847,
       })
@@ -238,7 +240,7 @@ export const seedDemoAccounts = createServerFn({ method: "POST" }).handler(async
           grids.push({
             orgId,
             campusId: newCampus.id,
-            geocode: `SQ${r * 10 + c + 1}`,
+            geocode: `UNIUYO-MC-${String.fromCharCode(65 + r)}${String(c + 1).padStart(2, "0")}`,
             row: r,
             col: c,
             centerLat: 5.040782 + (r - 4.5) * 0.000449,
