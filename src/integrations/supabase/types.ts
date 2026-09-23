@@ -123,6 +123,7 @@ export type Database = {
           address: string | null
           centerLat: number
           centerLng: number
+          code: string | null
           createdAt: string
           gridCols: number
           gridRows: number
@@ -139,6 +140,7 @@ export type Database = {
           address?: string | null
           centerLat?: number
           centerLng?: number
+          code?: string | null
           createdAt?: string
           gridCols?: number
           gridRows?: number
@@ -155,6 +157,7 @@ export type Database = {
           address?: string | null
           centerLat?: number
           centerLng?: number
+          code?: string | null
           createdAt?: string
           gridCols?: number
           gridRows?: number
