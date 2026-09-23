@@ -463,6 +463,20 @@ function CampusesPage() {
             />
           </label>
           <label className="block">
+            <span className="text-muted-foreground">Study area code</span>
+            <input
+              value={spec.code ?? ""}
+              maxLength={24}
+              onChange={(e) => setSpec({ ...spec, code: e.target.value.toUpperCase() })}
+              onBlur={() => setSpec((s) => ({ ...s, code: normalizeAreaCode(s.code) }))}
+              placeholder="UNIUYO-MC"
+              className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono"
+            />
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Prefix for every cell code — e.g. {normalizeAreaCode(spec.code)}-A01.
+            </span>
+          </label>
+          <label className="block">
             <span className="text-muted-foreground">Base address</span>
             <textarea
               value={address}
