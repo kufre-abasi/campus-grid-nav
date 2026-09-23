@@ -4,7 +4,7 @@
  * Admins only feed coordinates (typed in, drawn on the map, or uploaded in a
  * spreadsheet). Every write of a building or feature runs through here, which:
  *   1. loads the campus grid spec (centre + rows/cols/cell size),
- *   2. works out which SQ cell the coordinate falls into,
+ *   2. works out which grid cell the coordinate falls into,
  *   3. makes sure that cell exists as a row in `grids` (created on demand),
  *   4. returns the geocode so it can be stamped on the record.
  */

@@ -153,7 +153,7 @@ function CampusesPage() {
   }
 
   /**
-   * Insert cells, skipping any SQ code that already exists for the campus.
+   * Insert cells, skipping any geocode that already exists for the campus.
    * The database also enforces uniqueness on (campusId, geocode), so this is a
    * friendly pre-check that reports conflicts instead of failing the batch.
    */
