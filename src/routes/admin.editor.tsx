@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, auth } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
-import { cellDegrees, gridCoverage, type GridSpec } from "@/lib/grid-builder";
+import { cellDegrees, deriveAreaCode, gridCoverage, type GridSpec } from "@/lib/grid-builder";
 import GridAreaPicker from "@/components/GridAreaPicker";
 import { backfillCampus, clearSpecCache, populateCellLabels } from "@/lib/auto-geocode";
 import type { Grid as MapGrid } from "@/lib/campus-data";
@@ -149,6 +149,7 @@ function EditorPage() {
       rows: campus.gridRows ?? 10,
       cols: campus.gridCols ?? 10,
       sizeM: campus.gridSizeM ?? 50,
+      code: (campus as { code?: string | null }).code || deriveAreaCode(campus.name),
     });
   }, [campusId, campus?.centerLat, campus?.centerLng, campus?.gridRows, campus?.gridCols, campus?.gridSizeM]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -23,7 +23,7 @@ export interface FieldDef {
 
 export const FIELDS: Record<ImportKind, FieldDef[]> = {
   GRIDS: [
-    { key: "geocode", label: "Cell code", required: true, hint: "e.g. SQ12" },
+    { key: "geocode", label: "Cell code", required: true, hint: "e.g. UNIUYO-MC-A01" },
     { key: "row", label: "Row" },
     { key: "col", label: "Column" },
     { key: "lat", label: "Latitude / Northing" },
@@ -187,7 +187,7 @@ export function rowsOf(matrix: unknown[][], headerRow: number): Record<string, u
  * ------------------------------------------------------------------ */
 
 const SAMPLE: Record<ImportKind, (string | number)[]> = {
-  GRIDS: ["SQ1", 0, 0, 5.0407, 7.9768, "North gate block", ""],
+  GRIDS: ["UNIUYO-MC-A01", 0, 0, 5.0407, 7.9768, "North gate block", ""],
   BUILDINGS: ["Central Administrative Block", "ADMIN1", "administration", "", "", "386593.35,557008.59", "", ""],
   ROOMS: [
     "Directorate of Academic Planning",

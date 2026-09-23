@@ -10,7 +10,14 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
-import { buildGridCells, cellDegrees, geocodeAt, gridBounds, type GridSpec } from "./grid-builder";
+import {
+  buildGridCells,
+  cellDegrees,
+  deriveAreaCode,
+  geocodeAt,
+  gridBounds,
+  type GridSpec,
+} from "./grid-builder";
 
 export interface CampusSpec extends GridSpec {
   id: string;
@@ -32,7 +39,9 @@ export async function getCampusSpec(campusId: string): Promise<CampusSpec | null
   if (hit && Date.now() - hit.at < TTL) return hit.spec;
   const { data } = await supabase
     .from("campuses")
-    .select('id, "orgId", name, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM"')
+    .select(
+      'id, "orgId", name, code, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM"',
+    )
     .eq("id", campusId)
     .maybeSingle();
   if (!data) return null;
@@ -45,6 +54,7 @@ export async function getCampusSpec(campusId: string): Promise<CampusSpec | null
     rows: data.gridRows ?? 10,
     cols: data.gridCols ?? 10,
     sizeM: data.gridSizeM ?? 50,
+    code: (data as { code?: string | null }).code || deriveAreaCode(data.name),
   };
   cache.set(campusId, { spec, at: Date.now() });
   return spec;
