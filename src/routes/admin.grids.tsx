@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { backfillCampus, populateCellLabels } from "@/lib/auto-geocode";
+import { rowLabel, downloadText } from "@/lib/grid-builder";
+import * as XLSX from "xlsx";
 
 export const Route = createFileRoute("/admin/grids")({ component: GridsPage });
 
@@ -29,6 +31,13 @@ interface AuditRow {
 interface Occupant {
   geocode?: string | null;
   name: string;
+  category?: string | null;
+  code?: string | null;
+  floor?: string | null;
+  faculty?: string | null;
+  department?: string | null;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 function GridsPage() {
@@ -108,6 +117,107 @@ function GridsPage() {
     }
   }
 
+  /** One export record per grid cell, with everything that sits inside it. */
+  function buildExport() {
+    const by = (list: Occupant[], code: string) => list.filter((x) => x.geocode === code);
+    const campusName = campuses.find((c) => c.id === campusId)?.name ?? "campus";
+    return {
+      campusName,
+      records: grids
+        .slice()
+        .sort((a, b) => a.row - b.row || a.col - b.col)
+        .map((g) => ({
+          geocode: g.geocode,
+          row: rowLabel(g.row),
+          column: g.col + 1,
+          row_index: g.row,
+          column_index: g.col,
+          label: g.label ?? null,
+          notes: g.notes ?? null,
+          version: g.version,
+          updated_at: g.updatedAt,
+          center: { latitude: g.centerLat, longitude: g.centerLng },
+          buildings: by(buildings, g.geocode).map((b) => ({
+            name: b.name,
+            code: b.code ?? null,
+            category: b.category ?? null,
+            faculty: b.faculty ?? null,
+            latitude: b.lat ?? null,
+            longitude: b.lng ?? null,
+          })),
+          offices: by(rooms, g.geocode).map((r) => ({
+            name: r.name,
+            code: r.code ?? null,
+            floor: r.floor ?? null,
+            category: r.category ?? null,
+            faculty: r.faculty ?? null,
+            department: r.department ?? null,
+          })),
+          features: by(features, g.geocode).map((f) => ({
+            name: f.name,
+            category: f.category ?? null,
+          })),
+          locations: [
+            ...by(buildings, g.geocode).map((x) => x.name),
+            ...by(rooms, g.geocode).map((x) => x.name),
+            ...by(features, g.geocode).map((x) => x.name),
+          ],
+        })),
+    };
+  }
+
+  function exportJson() {
+    const { campusName, records } = buildExport();
+    downloadText(
+      `${campusName.replace(/\W+/g, "-").toLowerCase()}-grid.json`,
+      JSON.stringify({ campus: campusName, cellCount: records.length, grid: records }, null, 2),
+      "application/json",
+    );
+  }
+
+  function exportXlsx() {
+    const { campusName, records } = buildExport();
+    const cells = records.map((r) => ({
+      geocode: r.geocode,
+      row: r.row,
+      column: r.column,
+      center_latitude: r.center.latitude,
+      center_longitude: r.center.longitude,
+      label: r.label ?? "",
+      notes: r.notes ?? "",
+      buildings: r.buildings.map((b) => b.name).join("; "),
+      offices: r.offices.map((o) => o.name).join("; "),
+      features: r.features.map((f) => f.name).join("; "),
+      version: r.version,
+      updated_at: r.updated_at,
+    }));
+    const flat = (rowsOut: Record<string, unknown>[]) => rowsOut;
+    const buildingRows = flat(
+      records.flatMap((r) =>
+        r.buildings.map((b) => ({ geocode: r.geocode, row: r.row, column: r.column, ...b })),
+      ),
+    );
+    const officeRows = flat(
+      records.flatMap((r) =>
+        r.offices.map((o) => ({ geocode: r.geocode, row: r.row, column: r.column, ...o })),
+      ),
+    );
+    const featureRows = flat(
+      records.flatMap((r) =>
+        r.features.map((f) => ({ geocode: r.geocode, row: r.row, column: r.column, ...f })),
+      ),
+    );
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cells), "Grid cells");
+    if (buildingRows.length)
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(buildingRows), "Buildings");
+    if (officeRows.length)
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(officeRows), "Offices");
+    if (featureRows.length)
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(featureRows), "Features");
+    XLSX.writeFile(wb, `${campusName.replace(/\W+/g, "-").toLowerCase()}-grid.xlsx`);
+  }
+
   async function save() {
     if (!editing) return;
     await api(`/grids/${editing.id}`, {
@@ -165,6 +275,20 @@ function GridsPage() {
           >
             {busy ? "Working…" : "Refresh cells & names"}
           </button>
+          <button
+            onClick={exportJson}
+            disabled={!grids.length}
+            className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60"
+          >
+            Export JSON
+          </button>
+          <button
+            onClick={exportXlsx}
+            disabled={!grids.length}
+            className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60"
+          >
+            Export Excel
+          </button>
         </div>
       </div>
       {note && <p className="text-sm text-emerald-600 dark:text-emerald-400">{note}</p>}
@@ -190,7 +314,7 @@ function GridsPage() {
               <tr key={g.id} className="border-t border-border">
                 <td className="px-3 py-2 font-mono">{g.geocode}</td>
                 <td className="px-3 py-2 text-right">
-                  {g.row}/{g.col}
+                  {rowLabel(g.row)}/{String(g.col + 1).padStart(2, "0")}
                 </td>
                 <td className="px-3 py-2 text-right font-mono text-xs">
                   {g.centerLat.toFixed(5)}, {g.centerLng.toFixed(5)}
