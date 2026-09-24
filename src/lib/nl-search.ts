@@ -1,4 +1,4 @@
-// Lightweight natural-language campus search.
+// Lightweight natural-language campus search (no external services).
 // Understands phrases like "where is the bursary office", "take me to the law faculty",
 // "offices in ADMIN1", "first floor of library", "UNIUYO-MC-A01".
 

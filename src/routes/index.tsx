@@ -418,20 +418,43 @@ function Index() {
   }
 
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     if (!q) return [];
-    const b = BUILDINGS.filter(
-      (x) => x.name.toLowerCase().includes(q) || x.category.toLowerCase().includes(q),
-    ).slice(0, 6);
-    const g = GRIDS.filter((x) => x.geocode.toLowerCase() === q).slice(0, 3);
-    // Offices inside buildings are searchable too — picking one selects its building.
-    const o = ROOMS.filter((x) =>
-      [x.name, x.department, x.faculty, x.buildingName]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q)),
-    ).slice(0, 8);
+    const p = parseQuery(q);
+    if (p.geocode) {
+      const g = GRIDS.filter((x) => x.geocode.toLowerCase() === p.geocode).slice(0, 3);
+      if (g.length) return g.map((x) => ({ kind: "grid" as const, item: x }));
+    }
+    const g = GRIDS.filter((x) => x.geocode.toLowerCase() === p.raw).slice(0, 3);
+    const b = BUILDINGS.map((x) => ({
+      x,
+      s: scoreFields(p, [x.name, x.category, (x as { code?: string }).code]),
+    }))
+      .filter((r) => r.s > 0)
+      .sort((a, c) => c.s - a.s)
+      .slice(0, 6)
+      .map((r) => r.x);
+    let roomPool = ROOMS;
+    let roomQuery = p;
+    if (p.within) {
+      const wp = parseQuery(p.within);
+      roomPool = ROOMS.filter((r) => scoreFields(wp, [r.buildingName, r.faculty]) > 0);
+      roomQuery = { ...p, terms: [], raw: "" };
+    }
+    if (p.floor) roomPool = roomPool.filter((r) => r.floor?.toLowerCase().includes(p.floor!));
+    const o = roomPool
+      .map((x) => ({
+        x,
+        s: roomQuery.terms.length
+          ? scoreFields(roomQuery, [x.name, x.department, x.faculty, x.buildingName])
+          : 1,
+      }))
+      .filter((r) => r.s > 0)
+      .sort((a, c) => c.s - a.s)
+      .slice(0, p.within ? 30 : 8)
+      .map((r) => r.x);
     return [
-      ...b.map((x) => ({ kind: "building" as const, item: x })),
+      ...(p.within ? [] : b.map((x) => ({ kind: "building" as const, item: x }))),
       ...o.map((x) => ({ kind: "room" as const, item: x })),
       ...g.map((x) => ({ kind: "grid" as const, item: x })),
     ];
