@@ -1,4 +1,6 @@
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { parseQuery, scoreFields } from "@/lib/nl-search";
+import type { PublishedRoom } from "@/lib/published-campus";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,13 +72,22 @@ import { type BasemapId } from "@/lib/basemaps";
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
 export const Route = createFileRoute("/")({
+  validateSearch: (s: Record<string, unknown>): { office?: string } =>
+    typeof s.office === "string" ? { office: s.office } : {},
   head: () => ({
     meta: [
       { title: "GeoGrid Campus — Smart Grid Navigation" },
       {
         name: "description",
-        content: "Grid based geocoding, turn-by-turn navigation, and GIS editing for campus.",
+        content: "Search campus buildings and offices in plain language and get walking directions.",
       },
+      { property: "og:title", content: "GeoGrid Campus — Smart Grid Navigation" },
+      {
+        property: "og:description",
+        content: "Search campus buildings and offices in plain language and get walking directions.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Index,
@@ -322,6 +333,55 @@ function Index() {
   const [tappedPin, setTappedPin] = useState<{ lat: number; lng: number; geocode?: string } | null>(
     null,
   );
+  const [selectedRoom, setSelectedRoom] = useState<PublishedRoom | null>(null);
+  const [showPrefs, setShowPrefs] = useState(false);
+  const { office: officeParam } = Route.useSearch();
+
+  function selectRoom(room: PublishedRoom) {
+    setSelectedRoom(room);
+    const host = BUILDINGS.find((b) => b.id === room.buildingId) ?? null;
+    setSelectedBuilding(host);
+    const lat = room.lat ?? host?.lat;
+    const lng = room.lng ?? host?.lng;
+    setSelectedGrid(
+      host
+        ? (GRIDS.find((g) => g.id === host.gridId) ?? null)
+        : lat != null && lng != null
+          ? findGridByCoord(lat, lng)
+          : null,
+    );
+  }
+
+  // Destination for the current selection (office → its own point or host building).
+  const selectedTarget: Building | null = useMemo(() => {
+    if (selectedRoom) {
+      const lat = selectedRoom.lat ?? selectedBuilding?.lat;
+      const lng = selectedRoom.lng ?? selectedBuilding?.lng;
+      if (lat == null || lng == null) return null;
+      return {
+        id: `room-${selectedRoom.id}`,
+        name: selectedRoom.name,
+        category: selectedRoom.buildingName ? `Office · ${selectedRoom.buildingName}` : "Office",
+        lat,
+        lng,
+        gridId: selectedBuilding?.gridId ?? findGridByCoord(lat, lng)?.id ?? "",
+      };
+    }
+    return selectedBuilding;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRoom, selectedBuilding, GRIDS]);
+
+  // Deep link from an office detail page: /?office=<id>
+  useEffect(() => {
+    if (!officeParam) return;
+    const room = ROOMS.find((r) => r.id === officeParam);
+    if (room) {
+      selectRoom(room);
+      setShowPrefs(true);
+      if (isMobile) setMobilePanel(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [officeParam, ROOMS, BUILDINGS]);
 
   // Load persisted
   useEffect(() => {
