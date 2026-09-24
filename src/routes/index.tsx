@@ -1,4 +1,6 @@
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { parseQuery, scoreFields } from "@/lib/nl-search";
+import type { PublishedRoom } from "@/lib/published-campus";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,13 +72,22 @@ import { type BasemapId } from "@/lib/basemaps";
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
 export const Route = createFileRoute("/")({
+  validateSearch: (s: Record<string, unknown>): { office?: string } =>
+    typeof s.office === "string" ? { office: s.office } : {},
   head: () => ({
     meta: [
       { title: "GeoGrid Campus — Smart Grid Navigation" },
       {
         name: "description",
-        content: "Grid based geocoding, turn-by-turn navigation, and GIS editing for campus.",
+        content: "Search campus buildings and offices in plain language and get walking directions.",
       },
+      { property: "og:title", content: "GeoGrid Campus — Smart Grid Navigation" },
+      {
+        property: "og:description",
+        content: "Search campus buildings and offices in plain language and get walking directions.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Index,
@@ -322,6 +333,55 @@ function Index() {
   const [tappedPin, setTappedPin] = useState<{ lat: number; lng: number; geocode?: string } | null>(
     null,
   );
+  const [selectedRoom, setSelectedRoom] = useState<PublishedRoom | null>(null);
+  const [showPrefs, setShowPrefs] = useState(false);
+  const { office: officeParam } = Route.useSearch();
+
+  function selectRoom(room: PublishedRoom) {
+    setSelectedRoom(room);
+    const host = BUILDINGS.find((b) => b.id === room.buildingId) ?? null;
+    setSelectedBuilding(host);
+    const lat = room.lat ?? host?.lat;
+    const lng = room.lng ?? host?.lng;
+    setSelectedGrid(
+      host
+        ? (GRIDS.find((g) => g.id === host.gridId) ?? null)
+        : lat != null && lng != null
+          ? findGridByCoord(lat, lng)
+          : null,
+    );
+  }
+
+  // Destination for the current selection (office → its own point or host building).
+  const selectedTarget: Building | null = useMemo(() => {
+    if (selectedRoom) {
+      const lat = selectedRoom.lat ?? selectedBuilding?.lat;
+      const lng = selectedRoom.lng ?? selectedBuilding?.lng;
+      if (lat == null || lng == null) return null;
+      return {
+        id: `room-${selectedRoom.id}`,
+        name: selectedRoom.name,
+        category: selectedRoom.buildingName ? `Office · ${selectedRoom.buildingName}` : "Office",
+        lat,
+        lng,
+        gridId: selectedBuilding?.gridId ?? findGridByCoord(lat, lng)?.id ?? "",
+      };
+    }
+    return selectedBuilding;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRoom, selectedBuilding, GRIDS]);
+
+  // Deep link from an office detail page: /?office=<id>
+  useEffect(() => {
+    if (!officeParam) return;
+    const room = ROOMS.find((r) => r.id === officeParam);
+    if (room) {
+      selectRoom(room);
+      setShowPrefs(true);
+      if (isMobile) setMobilePanel(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [officeParam, ROOMS, BUILDINGS]);
 
   // Load persisted
   useEffect(() => {
@@ -418,20 +478,43 @@ function Index() {
   }
 
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     if (!q) return [];
-    const b = BUILDINGS.filter(
-      (x) => x.name.toLowerCase().includes(q) || x.category.toLowerCase().includes(q),
-    ).slice(0, 6);
-    const g = GRIDS.filter((x) => x.geocode.toLowerCase() === q).slice(0, 3);
-    // Offices inside buildings are searchable too — picking one selects its building.
-    const o = ROOMS.filter((x) =>
-      [x.name, x.department, x.faculty, x.buildingName]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q)),
-    ).slice(0, 8);
+    const p = parseQuery(q);
+    if (p.geocode) {
+      const g = GRIDS.filter((x) => x.geocode.toLowerCase() === p.geocode).slice(0, 3);
+      if (g.length) return g.map((x) => ({ kind: "grid" as const, item: x }));
+    }
+    const g = GRIDS.filter((x) => x.geocode.toLowerCase() === p.raw).slice(0, 3);
+    const b = BUILDINGS.map((x) => ({
+      x,
+      s: scoreFields(p, [x.name, x.category, (x as { code?: string }).code]),
+    }))
+      .filter((r) => r.s > 0)
+      .sort((a, c) => c.s - a.s)
+      .slice(0, 6)
+      .map((r) => r.x);
+    let roomPool = ROOMS;
+    let roomQuery = p;
+    if (p.within) {
+      const wp = parseQuery(p.within);
+      roomPool = ROOMS.filter((r) => scoreFields(wp, [r.buildingName, r.faculty]) > 0);
+      roomQuery = { ...p, terms: [], raw: "" };
+    }
+    if (p.floor) roomPool = roomPool.filter((r) => r.floor?.toLowerCase().includes(p.floor!));
+    const o = roomPool
+      .map((x) => ({
+        x,
+        s: roomQuery.terms.length
+          ? scoreFields(roomQuery, [x.name, x.department, x.faculty, x.buildingName])
+          : 1,
+      }))
+      .filter((r) => r.s > 0)
+      .sort((a, c) => c.s - a.s)
+      .slice(0, p.within ? 30 : 8)
+      .map((r) => r.x);
     return [
-      ...b.map((x) => ({ kind: "building" as const, item: x })),
+      ...(p.within ? [] : b.map((x) => ({ kind: "building" as const, item: x }))),
       ...o.map((x) => ({ kind: "room" as const, item: x })),
       ...g.map((x) => ({ kind: "grid" as const, item: x })),
     ];
@@ -554,12 +637,9 @@ function Index() {
 
   const Panel = (
     <Tabs defaultValue="search" className="w-full">
-      <TabsList className="m-3 grid grid-cols-4 bg-secondary/60">
+      <TabsList className="m-3 grid grid-cols-3 bg-secondary/60">
         <TabsTrigger value="search">
           <Search className="h-4 w-4" />
-        </TabsTrigger>
-        <TabsTrigger value="nav">
-          <Navigation className="h-4 w-4" />
         </TabsTrigger>
         <TabsTrigger value="history">
           <History className="h-4 w-4" />
@@ -569,15 +649,15 @@ function Index() {
         </TabsTrigger>
       </TabsList>
 
-      {/* Search */}
+      {/* Search + navigate */}
       <TabsContent value="search" className="space-y-3 px-3 pb-4">
         <Label className="text-xs uppercase tracking-wider text-muted-foreground">
-          Forward Geocoding
+          Search & navigate
         </Label>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search a building, office or cell code"
+            placeholder='Try "where is the bursary" or "offices in ADMIN1"'
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="pl-9 bg-secondary/40 border-border/60 focus-visible:ring-primary"
@@ -592,22 +672,15 @@ function Index() {
               key={i}
               className="group cursor-pointer border-border/60 bg-card/70 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
               onClick={() => {
+                setShowPrefs(false);
                 if (r.kind === "building") {
+                  setSelectedRoom(null);
                   setSelectedBuilding(r.item);
                   setSelectedGrid(GRIDS.find((g) => g.id === r.item.gridId) ?? null);
                 } else if (r.kind === "room") {
-                  const host = BUILDINGS.find((b) => b.id === r.item.buildingId) ?? null;
-                  setSelectedBuilding(host);
-                  const lat = r.item.lat ?? host?.lat;
-                  const lng = r.item.lng ?? host?.lng;
-                  setSelectedGrid(
-                    host
-                      ? (GRIDS.find((g) => g.id === host.gridId) ?? null)
-                      : lat != null && lng != null
-                        ? findGridByCoord(lat, lng)
-                        : null,
-                  );
+                  selectRoom(r.item);
                 } else {
+                  setSelectedRoom(null);
                   setSelectedGrid(r.item);
                   setSelectedBuilding(null);
                 }
@@ -634,13 +707,36 @@ function Index() {
           ))}
         </div>
 
-        {(selectedBuilding || selectedGrid) && (
-          <Card className="space-y-1 border-border/60 bg-card/70 p-3">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Selected
+        {(selectedBuilding || selectedGrid || selectedRoom) && !routeInfo && (
+          <Card className="space-y-1 border-primary/30 bg-card/80 p-3 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Selected
+              </div>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-6 w-6"
+                onClick={() => {
+                  setSelectedBuilding(null);
+                  setSelectedGrid(null);
+                  setSelectedRoom(null);
+                  setShowPrefs(false);
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
             </div>
+            {selectedRoom && (
+              <div className="text-sm font-medium">
+                {selectedRoom.name}
+                {selectedRoom.floor && (
+                  <span className="font-normal text-muted-foreground"> · Floor {selectedRoom.floor}</span>
+                )}
+              </div>
+            )}
             {selectedBuilding && (
-              <div className="text-sm">
+              <div className={selectedRoom ? "text-xs text-muted-foreground" : "text-sm"}>
                 {selectedBuilding.name}{" "}
                 <span className="text-muted-foreground">· {selectedBuilding.category}</span>
               </div>
@@ -651,79 +747,82 @@ function Index() {
                 {selectedGrid.centerLng.toFixed(5)}
               </div>
             )}
-            {selectedBuilding && (
-              <Button
-                size="sm"
-                className="mt-2 w-full"
-                onClick={() => navigateTo(selectedBuilding)}
+            {selectedRoom && (
+              <Link
+                to="/offices/$officeId"
+                params={{ officeId: selectedRoom.id }}
+                className="inline-flex items-center gap-1 pt-1 text-xs font-medium text-primary hover:underline"
               >
+                View office details <ChevronRight className="h-3 w-3" />
+              </Link>
+            )}
+            {selectedTarget && !showPrefs && (
+              <Button size="sm" className="mt-2 w-full" onClick={() => setShowPrefs(true)}>
                 <Navigation className="h-4 w-4" /> Navigate here
               </Button>
             )}
+            {selectedTarget && showPrefs && (
+              <div className="mt-2 space-y-2 border-t border-border/60 pt-3">
+                <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Route preferences
+                </Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["foot", "bike", "car"] as RouteProfile[]).map((p) => (
+                    <Button
+                      key={p}
+                      size="sm"
+                      variant={profile === p ? "default" : "outline"}
+                      onClick={() => setProfile(p)}
+                    >
+                      {p === "foot" ? "Walk" : p === "bike" ? "Bike" : "Drive"}
+                    </Button>
+                  ))}
+                </div>
+                <Button
+                  onClick={detectLocation}
+                  variant="outline"
+                  size="sm"
+                  className="w-full border-border/60 bg-secondary/40"
+                >
+                  <Crosshair className="h-4 w-4" />{" "}
+                  {userLocation ? "Refresh location" : "Detect my location"}
+                </Button>
+                {geoError && <p className="text-xs text-destructive">{geoError}</p>}
+                {userLocation && (
+                  <p className="text-xs text-muted-foreground">
+                    From: {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)} ·{" "}
+                    <span className="text-foreground/80">
+                      {findGridByCoord(userLocation[0], userLocation[1])?.geocode ?? "outside grid"}
+                    </span>
+                  </p>
+                )}
+                <Button size="sm" className="w-full" onClick={() => navigateTo(selectedTarget)}>
+                  <RouteIcon className="h-4 w-4" /> Start route
+                </Button>
+              </div>
+            )}
+            {selectedRoom && !selectedTarget && (
+              <p className="pt-1 text-xs text-muted-foreground">
+                This office's location hasn't been mapped yet.
+              </p>
+            )}
           </Card>
         )}
-      </TabsContent>
 
-      {/* Nav */}
-      <TabsContent value="nav" className="space-y-3 px-3 pb-4">
-        <Label className="text-xs uppercase tracking-wider text-muted-foreground">
-          Route preferences
-        </Label>
-        <div className="grid grid-cols-3 gap-2">
-          {(["foot", "bike", "car"] as RouteProfile[]).map((p) => (
-            <Button
-              key={p}
-              size="sm"
-              variant={profile === p ? "default" : "outline"}
-              className="capitalize"
-              onClick={() => {
-                setProfile(p);
-                if (destination) navigateTo(destination, p);
-              }}
-            >
-              {p === "foot" ? "Walk" : p === "bike" ? "Bike" : "Drive"}
-            </Button>
-          ))}
-        </div>
-
-        <Button
-          onClick={detectLocation}
-          variant="outline"
-          className="w-full border-border/60 bg-secondary/40"
-        >
-          <Crosshair className="h-4 w-4" />{" "}
-          {userLocation ? "Refresh location" : "Detect my location"}
-        </Button>
-        {geoError && <p className="text-xs text-destructive">{geoError}</p>}
-        {userLocation && (
-          <p className="text-xs text-muted-foreground">
-            Origin: {userLocation[0].toFixed(5)}, {userLocation[1].toFixed(5)} ·{" "}
-            <span className="text-foreground/80">
-              {findGridByCoord(userLocation[0], userLocation[1])?.geocode ?? "outside grid"}
-            </span>
-          </p>
-        )}
-
-        <Label className="pt-2 text-xs uppercase tracking-wider text-muted-foreground">
-          Destination
-        </Label>
-        <Select
-          onValueChange={(v) => {
-            const b = BUILDINGS.find((x) => x.id === v);
-            if (b) navigateTo(b);
-          }}
-        >
-          <SelectTrigger className="bg-secondary/40 border-border/60">
-            <SelectValue placeholder="Choose destination" />
-          </SelectTrigger>
-          <SelectContent className="z-[2200]">
-            {BUILDINGS.map((b) => (
-              <SelectItem key={b.id} value={b.id}>
-                {b.name}
-              </SelectItem>
+        {routeInfo && (
+          <div className="grid grid-cols-3 gap-2">
+            {(["foot", "bike", "car"] as RouteProfile[]).map((p) => (
+              <Button
+                key={p}
+                size="sm"
+                variant={profile === p ? "default" : "outline"}
+                onClick={() => destination && navigateTo(destination, p)}
+              >
+                {p === "foot" ? "Walk" : p === "bike" ? "Bike" : "Drive"}
+              </Button>
             ))}
-          </SelectContent>
-        </Select>
+          </div>
+        )}
 
         {routeLoading && (
           <Card className="flex items-center gap-2 border-border/60 bg-card/70 p-3 text-sm">
