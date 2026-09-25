@@ -51,6 +51,7 @@ function GridsPage() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<Grid | null>(null);
+  const [selected, setSelected] = useState<Grid | null>(null);
   const [history, setHistory] = useState<AuditRow[] | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
 
