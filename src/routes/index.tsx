@@ -663,49 +663,56 @@ function Index() {
             className="pl-9 bg-secondary/40 border-border/60 focus-visible:ring-primary"
           />
         </div>
-        <div className="space-y-2">
-          {results.length === 0 && query && (
-            <p className="text-xs text-muted-foreground">No matches.</p>
-          )}
-          {results.map((r, i) => (
-            <Card
-              key={i}
-              className="group cursor-pointer border-border/60 bg-card/70 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
-              onClick={() => {
-                setShowPrefs(false);
-                if (r.kind === "building") {
-                  setSelectedRoom(null);
-                  setSelectedBuilding(r.item);
-                  setSelectedGrid(GRIDS.find((g) => g.id === r.item.gridId) ?? null);
-                } else if (r.kind === "room") {
-                  selectRoom(r.item);
-                } else {
-                  setSelectedRoom(null);
-                  setSelectedGrid(r.item);
-                  setSelectedBuilding(null);
-                }
-              }}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium">
-                    {r.kind === "grid" ? r.item.geocode : r.item.name}
+        {(selectedBuilding || selectedGrid || selectedRoom || routeInfo) && (
+          <p className="text-xs text-muted-foreground">
+            {results.length} match{results.length === 1 ? "" : "es"} for “{query.trim()}”
+          </p>
+        )}
+        {!selectedBuilding && !selectedGrid && !selectedRoom && !routeInfo && (
+          <div className="space-y-2">
+            {results.length === 0 && query && (
+              <p className="text-xs text-muted-foreground">No matches.</p>
+            )}
+            {results.map((r, i) => (
+              <Card
+                key={i}
+                className="group cursor-pointer border-border/60 bg-card/70 p-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
+                onClick={() => {
+                  setShowPrefs(false);
+                  if (r.kind === "building") {
+                    setSelectedRoom(null);
+                    setSelectedBuilding(r.item);
+                    setSelectedGrid(GRIDS.find((g) => g.id === r.item.gridId) ?? null);
+                  } else if (r.kind === "room") {
+                    selectRoom(r.item);
+                  } else {
+                    setSelectedRoom(null);
+                    setSelectedGrid(r.item);
+                    setSelectedBuilding(null);
+                  }
+                }}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">
+                      {r.kind === "grid" ? r.item.geocode : r.item.name}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {r.kind === "building"
+                        ? `${r.item.category} · ${GRIDS.find((g) => g.id === r.item.gridId)?.geocode ?? "—"}`
+                        : r.kind === "room"
+                          ? [r.item.buildingName, r.item.floor && `Floor ${r.item.floor}`, r.item.department, r.item.geocode]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : `Cell row ${r.item.row + 1}, col ${r.item.col + 1}`}
+                    </div>
                   </div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {r.kind === "building"
-                      ? `${r.item.category} · ${GRIDS.find((g) => g.id === r.item.gridId)?.geocode ?? "—"}`
-                      : r.kind === "room"
-                        ? [r.item.buildingName, r.item.floor && `Floor ${r.item.floor}`, r.item.department, r.item.geocode]
-                            .filter(Boolean)
-                            .join(" · ")
-                        : `Cell row ${r.item.row + 1}, col ${r.item.col + 1}`}
-                  </div>
+                  <MapPin className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>
-                <MapPin className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
-              </div>
-            </Card>
-          ))}
-        </div>
+              </Card>
+            ))}
+          </div>
+        )}
 
         {(selectedBuilding || selectedGrid || selectedRoom) && !routeInfo && (
           <Card className="space-y-1 border-primary/30 bg-card/80 p-3 shadow-sm">
