@@ -364,7 +364,12 @@ function GridsPage() {
           </thead>
           <tbody>
             {grids.map((g) => (
-              <tr key={g.id} className="border-t border-border">
+              <tr
+                key={g.id}
+                onClick={() => setSelected(g)}
+                className="cursor-pointer border-t border-border hover:bg-muted/50"
+                title="Click for cell details"
+              >
                 <td className="px-3 py-2 font-mono">{g.geocode}</td>
                 <td className="px-3 py-2 text-right">
                   {rowLabel(g.row)}/{String(g.col + 1).padStart(2, "0")}
