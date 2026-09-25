@@ -382,7 +382,7 @@ function GridsPage() {
                 <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.r ?? 0}</td>
                 <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.f ?? 0}</td>
                 <td className="px-3 py-2 text-right">{g.version}</td>
-                <td className="px-3 py-2 text-right space-x-2">
+                <td className="px-3 py-2 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => setEditing(g)}
                     className="text-xs text-primary hover:underline"
