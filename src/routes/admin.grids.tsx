@@ -240,6 +240,58 @@ function GridsPage() {
     await load();
   }
 
+  /** Everything that sits inside one cell, for the detail panel. */
+  function cellContents(g: Grid) {
+    const by = (list: Occupant[]) => list.filter((x) => x.geocode === g.geocode);
+    return { buildings: by(buildings), offices: by(rooms), features: by(features) };
+  }
+
+  /** Download a single cell's record (same shape as the campus export). */
+  function exportCell(g: Grid) {
+    const c = cellContents(g);
+    const record = {
+      geocode: g.geocode,
+      row: rowLabel(g.row),
+      column: g.col + 1,
+      row_index: g.row,
+      column_index: g.col,
+      label: g.label ?? null,
+      notes: g.notes ?? null,
+      version: g.version,
+      updated_at: g.updatedAt,
+      center: { latitude: g.centerLat, longitude: g.centerLng },
+      buildings: c.buildings.map((b) => ({
+        name: b.name,
+        code: b.code ?? null,
+        category: b.category ?? null,
+        faculty: b.faculty ?? null,
+        latitude: b.lat ?? null,
+        longitude: b.lng ?? null,
+      })),
+      offices: c.offices.map((r) => ({
+        name: r.name,
+        code: r.code ?? null,
+        floor: r.floor ?? null,
+        category: r.category ?? null,
+        faculty: r.faculty ?? null,
+        department: r.department ?? null,
+        latitude: r.lat ?? null,
+        longitude: r.lng ?? null,
+      })),
+      features: c.features.map((f) => ({
+        name: f.name,
+        category: f.category ?? null,
+        latitude: f.lat ?? null,
+        longitude: f.lng ?? null,
+      })),
+    };
+    downloadText(
+      `${g.geocode}.json`,
+      JSON.stringify({ campus: campuses.find((c) => c.id === campusId)?.name ?? "campus", cell: record }, null, 2),
+      "application/json",
+    );
+  }
+
   async function openHistory(id: string) {
     setHistoryFor(id);
     const h = await api<AuditRow[]>(`/grids/${id}/history`);
