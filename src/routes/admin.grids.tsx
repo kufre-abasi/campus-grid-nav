@@ -51,6 +51,7 @@ function GridsPage() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<Grid | null>(null);
+  const [selected, setSelected] = useState<Grid | null>(null);
   const [history, setHistory] = useState<AuditRow[] | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
 
@@ -239,6 +240,58 @@ function GridsPage() {
     await load();
   }
 
+  /** Everything that sits inside one cell, for the detail panel. */
+  function cellContents(g: Grid) {
+    const by = (list: Occupant[]) => list.filter((x) => x.geocode === g.geocode);
+    return { buildings: by(buildings), offices: by(rooms), features: by(features) };
+  }
+
+  /** Download a single cell's record (same shape as the campus export). */
+  function exportCell(g: Grid) {
+    const c = cellContents(g);
+    const record = {
+      geocode: g.geocode,
+      row: rowLabel(g.row),
+      column: g.col + 1,
+      row_index: g.row,
+      column_index: g.col,
+      label: g.label ?? null,
+      notes: g.notes ?? null,
+      version: g.version,
+      updated_at: g.updatedAt,
+      center: { latitude: g.centerLat, longitude: g.centerLng },
+      buildings: c.buildings.map((b) => ({
+        name: b.name,
+        code: b.code ?? null,
+        category: b.category ?? null,
+        faculty: b.faculty ?? null,
+        latitude: b.lat ?? null,
+        longitude: b.lng ?? null,
+      })),
+      offices: c.offices.map((r) => ({
+        name: r.name,
+        code: r.code ?? null,
+        floor: r.floor ?? null,
+        category: r.category ?? null,
+        faculty: r.faculty ?? null,
+        department: r.department ?? null,
+        latitude: r.lat ?? null,
+        longitude: r.lng ?? null,
+      })),
+      features: c.features.map((f) => ({
+        name: f.name,
+        category: f.category ?? null,
+        latitude: f.lat ?? null,
+        longitude: f.lng ?? null,
+      })),
+    };
+    downloadText(
+      `${g.geocode}.json`,
+      JSON.stringify({ campus: campuses.find((c) => c.id === campusId)?.name ?? "campus", cell: record }, null, 2),
+      "application/json",
+    );
+  }
+
   async function openHistory(id: string) {
     setHistoryFor(id);
     const h = await api<AuditRow[]>(`/grids/${id}/history`);
@@ -311,7 +364,12 @@ function GridsPage() {
           </thead>
           <tbody>
             {grids.map((g) => (
-              <tr key={g.id} className="border-t border-border">
+              <tr
+                key={g.id}
+                onClick={() => setSelected(g)}
+                className="cursor-pointer border-t border-border hover:bg-muted/50"
+                title="Click for cell details"
+              >
                 <td className="px-3 py-2 font-mono">{g.geocode}</td>
                 <td className="px-3 py-2 text-right">
                   {rowLabel(g.row)}/{String(g.col + 1).padStart(2, "0")}
@@ -324,7 +382,7 @@ function GridsPage() {
                 <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.r ?? 0}</td>
                 <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.f ?? 0}</td>
                 <td className="px-3 py-2 text-right">{g.version}</td>
-                <td className="px-3 py-2 text-right space-x-2">
+                <td className="px-3 py-2 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => setEditing(g)}
                     className="text-xs text-primary hover:underline"
@@ -356,6 +414,121 @@ function GridsPage() {
           </tbody>
         </table>
       </div>
+
+      {selected && (
+        <div
+          className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setSelected(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[85vh] overflow-auto rounded-2xl border border-border bg-card p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const c = cellContents(selected);
+              const coord = (x: Occupant) =>
+                x.lat != null && x.lng != null
+                  ? `${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`
+                  : "not mapped";
+              const Section = ({
+                title,
+                items,
+                render,
+              }: {
+                title: string;
+                items: Occupant[];
+                render: (x: Occupant) => string;
+              }) => (
+                <div>
+                  <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {title} ({items.length})
+                  </h4>
+                  {items.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">None in this cell.</p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {items.map((x, i) => (
+                        <li key={i} className="rounded-md border border-border/60 px-3 py-2 text-sm">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium">{x.name}</span>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {coord(x)}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">{render(x)}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+              return (
+                <>
+                  <div className="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-mono text-lg font-semibold">{selected.geocode}</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Row {rowLabel(selected.row)} · Column {selected.col + 1} · Centre{" "}
+                        {selected.centerLat.toFixed(6)}, {selected.centerLng.toFixed(6)} · v
+                        {selected.version}
+                      </p>
+                      {selected.label && <p className="mt-1 text-sm">{selected.label}</p>}
+                      {selected.notes && (
+                        <p className="text-xs text-muted-foreground">{selected.notes}</p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        onClick={() => exportCell(selected)}
+                        className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+                      >
+                        Export cell JSON
+                      </button>
+                      <button
+                        onClick={() => setSelected(null)}
+                        className="rounded-md px-2 py-1.5 text-sm hover:bg-muted"
+                        aria-label="Close"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-4">
+                    <Section
+                      title="Buildings"
+                      items={c.buildings}
+                      render={(b) =>
+                        [b.code && `Code ${b.code}`, b.category, b.faculty]
+                          .filter(Boolean)
+                          .join(" · ") || "—"
+                      }
+                    />
+                    <Section
+                      title="Offices"
+                      items={c.offices}
+                      render={(r) =>
+                        [
+                          r.code && `Code ${r.code}`,
+                          r.floor && `Floor ${r.floor}`,
+                          r.department,
+                          r.faculty,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "—"
+                      }
+                    />
+                    <Section
+                      title="Features"
+                      items={c.features}
+                      render={(f) => f.category ?? "—"}
+                    />
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
 
       {editing && (
         <div
