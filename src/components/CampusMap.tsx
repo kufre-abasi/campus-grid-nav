@@ -16,6 +16,7 @@ import "leaflet/dist/leaflet.css";
 import { Crosshair } from "lucide-react";
 import { BUILDINGS, CAMPUS_CENTER, GRIDS, type Building, type Grid } from "@/lib/campus-data";
 import { getBasemap, type BasemapId } from "@/lib/basemaps";
+import { validFeatureColor } from "@/lib/feature-colors";
 
 const buildingIcon = L.divIcon({
   className: "",
@@ -46,6 +47,7 @@ export interface DrawnFeature {
   type: "point" | "line" | "polygon";
   name: string;
   category: string;
+  color?: string | null;
   coords: [number, number][];
 }
 
@@ -64,6 +66,7 @@ interface Props {
   drawMode: DrawMode;
   drawnFeatures: DrawnFeature[];
   pendingDraw: [number, number][];
+  pendingColor?: string;
   onMapClick: (lat: number, lng: number) => void;
   onGridClick: (g: Grid) => void;
   onBuildingClick: (b: Building) => void;
@@ -149,6 +152,7 @@ export default function CampusMap(props: Props) {
     drawMode,
     drawnFeatures,
     pendingDraw,
+    pendingColor,
     onMapClick,
     onGridClick,
     onBuildingClick,
@@ -255,7 +259,7 @@ export default function CampusMap(props: Props) {
 
       {drawnFeatures.map((f) => {
         if (!f.coords || f.coords.length === 0) return null;
-        const featureColor =
+        const featureColor = validFeatureColor(f.color) ? f.color :
           f.category?.toLowerCase().includes("path") || f.category?.toLowerCase().includes("road")
             ? theme === "dark"
               ? "oklch(0.85 0.16 90)"
@@ -323,13 +327,13 @@ export default function CampusMap(props: Props) {
               key={i}
               center={p}
               radius={4}
-              pathOptions={{ color: "oklch(0.78 0.2 320)" }}
+              pathOptions={{ color: pendingColor ?? "oklch(0.78 0.2 320)" }}
             />
           ))}
           {pendingDraw.length > 1 && drawMode === "line" && (
             <Polyline
               positions={pendingDraw}
-              pathOptions={{ color: "oklch(0.78 0.2 320)", dashArray: "4 4" }}
+              pathOptions={{ color: pendingColor ?? "oklch(0.78 0.2 320)", dashArray: "4 4" }}
             />
           )}
         </>

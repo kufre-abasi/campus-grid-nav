@@ -9,6 +9,8 @@ import type { Grid as MapGrid } from "@/lib/campus-data";
 import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
 import { type BasemapId } from "@/lib/basemaps";
 import BasemapPicker from "@/components/BasemapPicker";
+import { DEFAULT_FEATURE_COLOR, validFeatureColor } from "@/lib/feature-colors";
+import { Button } from "@/components/ui/button";
 import { Grid3x3, Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
@@ -54,6 +56,7 @@ interface FeatureRow {
   name: string;
   type: "POINT" | "LINE" | "POLYGON";
   category: string;
+  color?: string | null;
   geojson: { type: string; coordinates: any };
 }
 interface BuildingRow {
@@ -100,6 +103,9 @@ function EditorPage() {
   const [pending, setPending] = useState<[number, number][]>([]);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Custom");
+  const [color, setColor] = useState(DEFAULT_FEATURE_COLOR);
+  const [colorTarget, setColorTarget] = useState<string | null>(null);
+  const [existingColor, setExistingColor] = useState(DEFAULT_FEATURE_COLOR);
   const [mode, setMode] = useState<"feature" | "building" | "grid">("feature");
   const [gridSpec, setGridSpec] = useState<GridSpec | null>(null);
   const [gridNote, setGridNote] = useState<string | null>(null);
@@ -139,6 +145,8 @@ function EditorPage() {
       .catch((e) => setErr(e.message));
   };
   useEffect(reload, [campusId]);
+
+  useEffect(() => setColorTarget(null), [campusId]);
 
   // Keep the grid-tracing spec in step with the selected campus.
   useEffect(() => {
@@ -277,6 +285,7 @@ function EditorPage() {
           type: DRAW_TO_TYPE[drawMode],
           name: name || `Feature ${features.length + 1}`,
           category: category || "Custom",
+          color,
           geojson: toGeoJSON(drawMode, pending),
         }),
       });
@@ -328,6 +337,21 @@ function EditorPage() {
     await api(`/features/${id}`, { method: "DELETE" });
     reload();
   }
+
+  async function saveFeatureColor(id: string, value: string | null) {
+    if (value !== null && !validFeatureColor(value)) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/features/${id}`, { method: "PATCH", body: JSON.stringify({ color: value }) });
+      setColorTarget(null);
+      reload();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function delBuilding(id: string) {
     if (!confirm("Delete this building?")) return;
     await api(`/buildings/${id}`, { method: "DELETE" });
@@ -339,6 +363,7 @@ function EditorPage() {
     type: f.type.toLowerCase() as DrawnFeature["type"],
     name: f.name,
     category: f.category,
+    color: f.color,
     coords: fromGeoJSON(f.geojson),
   }));
 
@@ -520,6 +545,19 @@ function EditorPage() {
             className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
           />
 
+          {mode === "feature" && (
+            <label className="flex items-center gap-3 text-xs text-muted-foreground">
+              <input
+                type="color"
+                value={color}
+                onChange={(e) => setColor(e.target.value)}
+                aria-label="New feature color"
+                className="h-9 w-12 cursor-pointer rounded border border-border bg-background p-0.5"
+              />
+              Feature color <span className="font-mono uppercase">{color}</span>
+            </label>
+          )}
+
           <div className="flex gap-2">
             {mode === "feature" ? (
               <>
@@ -573,19 +611,36 @@ function EditorPage() {
             </div>
             <div className="max-h-40 space-y-1 overflow-y-auto">
               {features.map((f) => (
-                <div
-                  key={f.id}
-                  className="flex items-center justify-between rounded-md border border-border bg-background px-2 py-1 text-xs"
-                >
-                  <span className="truncate">
-                    {f.name} <span className="text-muted-foreground">· {f.type.toLowerCase()}</span>
-                  </span>
-                  <button
-                    onClick={() => delFeature(f.id)}
-                    className="text-muted-foreground hover:text-destructive"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                <div key={f.id} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setColorTarget(colorTarget === f.id ? null : f.id);
+                        setExistingColor(validFeatureColor(f.color) ? f.color : DEFAULT_FEATURE_COLOR);
+                      }}
+                      title={`Change color for ${f.name}`}
+                      aria-label={`Change color for ${f.name}`}
+                      className="h-7 w-7 shrink-0 p-0"
+                    >
+                      <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: validFeatureColor(f.color) ? f.color : DEFAULT_FEATURE_COLOR }} />
+                    </Button>
+                    <span className="min-w-0 flex-1 truncate">
+                      {f.name} <span className="text-muted-foreground">· {f.type.toLowerCase()}</span>
+                    </span>
+                    <Button variant="ghost" size="icon" onClick={() => delFeature(f.id)} title={`Delete ${f.name}`} aria-label={`Delete ${f.name}`} className="h-7 w-7 text-muted-foreground hover:text-destructive">
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </div>
+                  {colorTarget === f.id && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                      <input type="color" value={existingColor} onChange={(e) => setExistingColor(e.target.value)} aria-label={`Pick color for ${f.name}`} className="h-8 w-10 cursor-pointer rounded border border-border bg-background p-0.5" />
+                      <span className="font-mono uppercase text-muted-foreground">{existingColor}</span>
+                      <Button size="sm" disabled={busy} onClick={() => saveFeatureColor(f.id, existingColor)}>Save</Button>
+                      {f.color && <Button size="sm" variant="ghost" disabled={busy} onClick={() => saveFeatureColor(f.id, null)}>Default</Button>}
+                    </div>
+                  )}
                 </div>
               ))}
               {features.length === 0 && (
@@ -660,6 +715,7 @@ function EditorPage() {
               drawMode={mode === "feature" ? drawMode : "none"}
               drawnFeatures={drawnForMap}
               pendingDraw={pending}
+              pendingColor={mode === "feature" ? color : undefined}
               onMapClick={onMapClick}
               onGridClick={() => {
                 /* noop */
