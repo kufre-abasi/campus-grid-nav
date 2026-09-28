@@ -184,6 +184,7 @@ export type Database = {
         Row: {
           campusId: string
           category: string
+          color: string | null
           createdBy: string | null
           geocode: string | null
           geojson: Json
@@ -196,6 +197,7 @@ export type Database = {
         Insert: {
           campusId: string
           category?: string
+          color?: string | null
           createdBy?: string | null
           geocode?: string | null
           geojson: Json
@@ -208,6 +210,7 @@ export type Database = {
         Update: {
           campusId?: string
           category?: string
+          color?: string | null
           createdBy?: string | null
           geocode?: string | null
           geojson?: Json
