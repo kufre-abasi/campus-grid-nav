@@ -18,6 +18,7 @@ import {
 } from "@/lib/campus-data";
 import { cellDegrees } from "@/lib/grid-builder";
 import type { DrawnFeature } from "@/components/CampusMap";
+import { validFeatureColor } from "@/lib/feature-colors";
 
 export interface PublishedCampus {
   id: string;
@@ -214,6 +215,7 @@ export function usePublishedCampus(): PublishedData {
               type: parsed.type,
               name: row.name,
               category: row.category,
+              color: validFeatureColor(row.color) ? row.color : null,
               coords: parsed.coords,
             } as DrawnFeature;
           })
