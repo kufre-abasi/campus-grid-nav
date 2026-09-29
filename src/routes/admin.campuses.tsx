@@ -550,6 +550,8 @@ function CampusesPage() {
                 type="number"
                 min={5}
                 max={1000}
+                disabled={!!editing}
+                title={editing ? "Cell size is locked while extending so existing cells keep their size" : undefined}
                 value={spec.sizeM}
                 onChange={(e) =>
                   setSpec({
@@ -561,6 +563,7 @@ function CampusesPage() {
               />
             </label>
           </div>
+          {editing && <ExtendControls spec={spec} setSpec={setSpec} />}
           <p className="text-xs text-muted-foreground">
             {cellCount} cells · {coverage.widthM} m × {coverage.heightM} m coverage (
             {cells[0]?.geocode ?? "—"} – {cells[cells.length - 1]?.geocode ?? "—"})
