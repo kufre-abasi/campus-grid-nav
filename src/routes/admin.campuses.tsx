@@ -5,6 +5,7 @@ import { api, auth } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
 import {
   buildGridCells,
+  cellDegrees,
   gridCoverage,
   planGridExtension,
   cellsToCsv,
