@@ -779,3 +779,50 @@ function Info({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+
+/**
+ * Grow the grid outward by whole cells on any side. Cell size stays fixed and
+ * the centroid shifts by half a cell per added row/column, so every existing
+ * cell keeps its exact position on the ground.
+ */
+function ExtendControls({
+  spec,
+  setSpec,
+}: {
+  spec: GridSpec;
+  setSpec: (s: GridSpec) => void;
+}) {
+  const [n, setN] = useState(1);
+  const grow = (side: "N" | "S" | "E" | "W") => {
+    const { dLat, dLng } = cellDegrees(spec);
+    const k = Math.max(1, Math.round(n));
+    if (side === "N") setSpec({ ...spec, rows: spec.rows + k, centerLat: spec.centerLat + (k * dLat) / 2 });
+    if (side === "S") setSpec({ ...spec, rows: spec.rows + k, centerLat: spec.centerLat - (k * dLat) / 2 });
+    if (side === "E") setSpec({ ...spec, cols: spec.cols + k, centerLng: spec.centerLng + (k * dLng) / 2 });
+    if (side === "W") setSpec({ ...spec, cols: spec.cols + k, centerLng: spec.centerLng - (k * dLng) / 2 });
+  };
+  const btn = "rounded-md border border-border px-2 py-1 text-xs hover:bg-muted";
+  return (
+    <div className="space-y-2 rounded-md border border-dashed border-border p-2">
+      <p className="text-xs text-muted-foreground">
+        Add coverage without changing the {spec.sizeM} m cell size — existing cells stay where they are.
+      </p>
+      <label className="flex items-center gap-2 text-xs">
+        Cells to add
+        <input
+          type="number"
+          min={1}
+          value={n}
+          onChange={(e) => setN(Math.max(1, parseInt(e.target.value) || 1))}
+          className="w-16 rounded-md border border-border bg-background px-2 py-1"
+        />
+      </label>
+      <div className="grid grid-cols-4 gap-1">
+        <button type="button" className={btn} onClick={() => grow("N")}>+ North</button>
+        <button type="button" className={btn} onClick={() => grow("S")}>+ South</button>
+        <button type="button" className={btn} onClick={() => grow("E")}>+ East</button>
+        <button type="button" className={btn} onClick={() => grow("W")}>+ West</button>
+      </div>
+    </div>
+  );
+}
