@@ -495,6 +495,8 @@ function CampusesPage() {
                 type="number"
                 step="0.000001"
                 value={spec.centerLat}
+                disabled={!!editing}
+                title={editing ? "Centroid is locked while extending — the grid stays in place" : undefined}
                 onChange={(e) =>
                   setSpec({ ...spec, centerLat: num(e.target.value, spec.centerLat) })
                 }
@@ -507,6 +509,8 @@ function CampusesPage() {
                 type="number"
                 step="0.000001"
                 value={spec.centerLng}
+                disabled={!!editing}
+                title={editing ? "Centroid is locked while extending — the grid stays in place" : undefined}
                 onChange={(e) =>
                   setSpec({ ...spec, centerLng: num(e.target.value, spec.centerLng) })
                 }
@@ -611,7 +615,7 @@ function CampusesPage() {
               </div>
             }
           >
-            <GridAreaPicker spec={spec} onChange={setSpec} />
+            <GridAreaPicker spec={spec} onChange={setSpec} lockCenter={!!editing} />
           </Suspense>
         </div>
       </div>

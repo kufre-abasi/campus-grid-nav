@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Rectangle, Marker, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, TileLayer, Rectangle, Marker, Polyline, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { buildGridCells, gridBounds, specFromBounds, type GridSpec } from "@/lib/grid-builder";
+import { cellDegrees, gridBounds, specFromBounds, type GridSpec } from "@/lib/grid-builder";
 import { getBasemap, type BasemapId } from "@/lib/basemaps";
 import BasemapPicker from "@/components/BasemapPicker";
 
@@ -25,6 +25,8 @@ interface Props {
   theme?: "light" | "dark";
   /** Emitted while dragging the grid body or resize handle. */
   onChange: (spec: GridSpec) => void;
+  /** Keep the grid anchored: no click-to-place and no move handle. */
+  lockCenter?: boolean;
 }
 
 function Recenter({ spec }: { spec: GridSpec }) {
@@ -49,9 +51,18 @@ function ClickToPlace({ spec, onChange }: Props) {
 }
 
 /** Interactive grid placement: drag to move, drag the corner to resize. */
-export default function GridAreaPicker({ spec, theme = "light", onChange }: Props) {
+export default function GridAreaPicker({ spec, theme = "light", onChange, lockCenter }: Props) {
   const bounds = useMemo(() => gridBounds(spec), [spec]);
-  const cells = useMemo(() => (spec.rows * spec.cols <= 1200 ? buildGridCells(spec) : []), [spec]);
+  // Draw cell edges as lines (rows+cols+2) so any grid size stays visible.
+  const lines = useMemo(() => {
+    if (spec.rows > 400 || spec.cols > 400) return [];
+    const { dLat, dLng } = cellDegrees(spec);
+    const [[s, w], [n, e]] = gridBounds(spec);
+    const out: [number, number][][] = [];
+    for (let r = 1; r < spec.rows; r++) out.push([[s + r * dLat, w], [s + r * dLat, e]]);
+    for (let c = 1; c < spec.cols; c++) out.push([[s, w + c * dLng], [n, w + c * dLng]]);
+    return out;
+  }, [spec]);
 
   const [basemap, setBasemap] = useState<BasemapId>("default");
   const base = getBasemap(basemap);
@@ -85,22 +96,22 @@ export default function GridAreaPicker({ spec, theme = "light", onChange }: Prop
           <TileLayer url={base.overlayUrl} subdomains="abcd" maxZoom={base.maxZoom ?? 20} />
         )}
         <Recenter spec={spec} />
-        <ClickToPlace spec={spec} onChange={onChange} />
+        {!lockCenter && <ClickToPlace spec={spec} onChange={onChange} />}
 
         <Rectangle
           bounds={bounds}
           pathOptions={{ color: gridColor, weight: 2, fillOpacity: 0.08 }}
         />
-        {cells.map((c) => (
-          <Rectangle
-            key={c.geocode}
-            bounds={c.bounds}
-            pathOptions={{ color: gridColor, weight: 0.5, opacity: 0.5, fillOpacity: 0 }}
+        {lines.map((l, i) => (
+          <Polyline
+            key={i}
+            positions={l}
+            pathOptions={{ color: gridColor, weight: 0.6, opacity: 0.6, interactive: false }}
           />
         ))}
 
         {/* Move handle (grid centre) */}
-        <Marker
+        {!lockCenter && <Marker
           position={[spec.centerLat, spec.centerLng]}
           icon={handleIcon("✥")}
           draggable
@@ -110,7 +121,7 @@ export default function GridAreaPicker({ spec, theme = "light", onChange }: Prop
               onChange({ ...spec, centerLat: lat, centerLng: lng });
             },
           }}
-        />
+        />}
 
         {/* Resize handle (north-east corner) */}
         <Marker
