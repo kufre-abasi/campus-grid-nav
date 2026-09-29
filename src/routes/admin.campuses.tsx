@@ -5,6 +5,7 @@ import { api, auth } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
 import {
   buildGridCells,
+  cellDegrees,
   gridCoverage,
   planGridExtension,
   cellsToCsv,
@@ -550,6 +551,8 @@ function CampusesPage() {
                 type="number"
                 min={5}
                 max={1000}
+                disabled={!!editing}
+                title={editing ? "Cell size is locked while extending so existing cells keep their size" : undefined}
                 value={spec.sizeM}
                 onChange={(e) =>
                   setSpec({
@@ -561,6 +564,7 @@ function CampusesPage() {
               />
             </label>
           </div>
+          {editing && <ExtendControls spec={spec} setSpec={setSpec} />}
           <p className="text-xs text-muted-foreground">
             {cellCount} cells · {coverage.widthM} m × {coverage.heightM} m coverage (
             {cells[0]?.geocode ?? "—"} – {cells[cells.length - 1]?.geocode ?? "—"})
@@ -773,6 +777,53 @@ function Info({ label, value }: { label: string; value: string }) {
     <div className="rounded-md border border-border bg-background/40 px-2 py-1.5">
       <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
       <div className="truncate">{value}</div>
+    </div>
+  );
+}
+
+/**
+ * Grow the grid outward by whole cells on any side. Cell size stays fixed and
+ * the centroid shifts by half a cell per added row/column, so every existing
+ * cell keeps its exact position on the ground.
+ */
+function ExtendControls({
+  spec,
+  setSpec,
+}: {
+  spec: GridSpec;
+  setSpec: (s: GridSpec) => void;
+}) {
+  const [n, setN] = useState(1);
+  const grow = (side: "N" | "S" | "E" | "W") => {
+    const { dLat, dLng } = cellDegrees(spec);
+    const k = Math.max(1, Math.round(n));
+    if (side === "N") setSpec({ ...spec, rows: spec.rows + k, centerLat: spec.centerLat + (k * dLat) / 2 });
+    if (side === "S") setSpec({ ...spec, rows: spec.rows + k, centerLat: spec.centerLat - (k * dLat) / 2 });
+    if (side === "E") setSpec({ ...spec, cols: spec.cols + k, centerLng: spec.centerLng + (k * dLng) / 2 });
+    if (side === "W") setSpec({ ...spec, cols: spec.cols + k, centerLng: spec.centerLng - (k * dLng) / 2 });
+  };
+  const btn = "rounded-md border border-border px-2 py-1 text-xs hover:bg-muted";
+  return (
+    <div className="space-y-2 rounded-md border border-dashed border-border p-2">
+      <p className="text-xs text-muted-foreground">
+        Add coverage without changing the {spec.sizeM} m cell size — existing cells stay where they are.
+      </p>
+      <label className="flex items-center gap-2 text-xs">
+        Cells to add
+        <input
+          type="number"
+          min={1}
+          value={n}
+          onChange={(e) => setN(Math.max(1, parseInt(e.target.value) || 1))}
+          className="w-16 rounded-md border border-border bg-background px-2 py-1"
+        />
+      </label>
+      <div className="grid grid-cols-4 gap-1">
+        <button type="button" className={btn} onClick={() => grow("N")}>+ North</button>
+        <button type="button" className={btn} onClick={() => grow("S")}>+ South</button>
+        <button type="button" className={btn} onClick={() => grow("E")}>+ East</button>
+        <button type="button" className={btn} onClick={() => grow("W")}>+ West</button>
+      </div>
     </div>
   );
 }
