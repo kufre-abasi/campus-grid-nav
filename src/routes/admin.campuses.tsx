@@ -225,11 +225,15 @@ function CampusesPage() {
 
   /** Extend / resize the grid of an existing campus, preserving cell metadata. */
   async function applyExtension() {
-    if (!editing || !plan) return;
+    const plan0 = plan;
+    if (!editing || !plan0) return;
     setBusy(true);
     setErr(null);
     setMsg(null);
     try {
+      // Re-plan against the live database rows so stale data can't cause code clashes.
+      const fresh = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(editing.id)}`);
+      const plan = planGridExtension(fresh, spec);
       // Versioned + audited campus update.
       await api(`/campus/${editing.id}`, {
         method: "PATCH",
@@ -245,6 +249,16 @@ function CampusesPage() {
         }),
       });
 
+      if (plan.orphans.length) {
+        const { error } = await supabase
+          .from("grids")
+          .delete()
+          .in(
+            "id",
+            plan.orphans.map((o) => o.id),
+          );
+        if (error) throw new Error(error.message);
+      }
       // Renumbered cells first go to a temporary geocode to dodge the unique index.
       for (const u of plan.updates) {
         const { error } = await supabase
@@ -265,16 +279,6 @@ function CampusesPage() {
             updatedAt: new Date().toISOString(),
           })
           .eq("id", u.id);
-        if (error) throw new Error(error.message);
-      }
-      if (plan.orphans.length) {
-        const { error } = await supabase
-          .from("grids")
-          .delete()
-          .in(
-            "id",
-            plan.orphans.map((o) => o.id),
-          );
         if (error) throw new Error(error.message);
       }
       const res = await insertCells(editing.id, auth.orgId, plan.inserts);
