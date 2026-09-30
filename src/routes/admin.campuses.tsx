@@ -234,48 +234,25 @@ function CampusesPage() {
       // Re-plan against the live database rows so stale data can't cause code clashes.
       const fresh = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(editing.id)}`);
       const plan = planGridExtension(fresh, spec);
-      if (plan.orphans.length) {
-        const { error } = await supabase
-          .from("grids")
-          .delete()
-          .in(
-            "id",
-            plan.orphans.map((o) => o.id),
-          );
-        if (error) throw new Error(error.message);
-      }
-
-      // Vacate every final code before assigning any of them. Moving only the
-      // renamed rows is insufficient because a destination can still be held
-      // by a row whose geometry did not change, especially after a failed or
-      // repeated multi-direction extension.
-      for (const assignment of plan.assignments) {
-        const { error } = await supabase
-          .from("grids")
-          .update({ geocode: `__TMP__${assignment.id}` })
-          .eq("id", assignment.id);
-        if (error) throw new Error(error.message);
-      }
-      for (const assignment of plan.assignments) {
-        const { error } = await supabase
-          .from("grids")
-          .update({
-            geocode: assignment.to.geocode,
-            row: assignment.to.row,
-            col: assignment.to.col,
-            centerLat: assignment.to.centerLat,
-            centerLng: assignment.to.centerLng,
-            updatedAt: new Date().toISOString(),
-          })
-          .eq("id", assignment.id);
-        if (error) throw new Error(error.message);
-      }
-      const res = await insertCells(editing.id, auth.orgId, plan.inserts);
-
-      // Save the campus dimensions only after its complete cell dataset is valid.
-      await api(`/campus/${editing.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
+      const { data: result, error } = await supabase.rpc("apply_grid_extension", {
+        p_campus_id: editing.id,
+        p_orphan_ids: plan.orphans.map((cell) => cell.id),
+        p_assignments: plan.assignments.map((assignment) => ({
+          id: assignment.id,
+          geocode: assignment.to.geocode,
+          row: assignment.to.row,
+          col: assignment.to.col,
+          centerLat: assignment.to.centerLat,
+          centerLng: assignment.to.centerLng,
+        })),
+        p_inserts: plan.inserts.map((cell) => ({
+          geocode: cell.geocode,
+          row: cell.row,
+          col: cell.col,
+          centerLat: cell.centerLat,
+          centerLng: cell.centerLng,
+        })),
+        p_campus: {
           name: name.trim(),
           address: address.trim() || null,
           centerLat: spec.centerLat,
@@ -284,11 +261,13 @@ function CampusesPage() {
           gridCols: spec.cols,
           gridSizeM: spec.sizeM,
           code: normalizeAreaCode(spec.code),
-        }),
+        },
       });
+      if (error) throw new Error(error.message);
+      const res = (result ?? {}) as { inserted?: number; assigned?: number; removed?: number };
 
       setMsg(
-        `Grid updated: ${res.inserted} added${res.skipped ? ` (${res.skipped} duplicates skipped)` : ""}, ${plan.updates.length} renumbered, ${plan.orphans.length} removed.`,
+        `Grid updated: ${res.inserted ?? plan.inserts.length} added, ${res.assigned ?? plan.assignments.length} retained, ${res.removed ?? plan.orphans.length} removed.`,
       );
 
       setConfirming(false);
