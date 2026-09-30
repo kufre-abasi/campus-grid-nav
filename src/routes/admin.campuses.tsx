@@ -234,7 +234,45 @@ function CampusesPage() {
       // Re-plan against the live database rows so stale data can't cause code clashes.
       const fresh = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(editing.id)}`);
       const plan = planGridExtension(fresh, spec);
-      // Versioned + audited campus update.
+      if (plan.orphans.length) {
+        const { error } = await supabase
+          .from("grids")
+          .delete()
+          .in(
+            "id",
+            plan.orphans.map((o) => o.id),
+          );
+        if (error) throw new Error(error.message);
+      }
+
+      // Vacate every final code before assigning any of them. Moving only the
+      // renamed rows is insufficient because a destination can still be held
+      // by a row whose geometry did not change, especially after a failed or
+      // repeated multi-direction extension.
+      for (const assignment of plan.assignments) {
+        const { error } = await supabase
+          .from("grids")
+          .update({ geocode: `__TMP__${assignment.id}` })
+          .eq("id", assignment.id);
+        if (error) throw new Error(error.message);
+      }
+      for (const assignment of plan.assignments) {
+        const { error } = await supabase
+          .from("grids")
+          .update({
+            geocode: assignment.to.geocode,
+            row: assignment.to.row,
+            col: assignment.to.col,
+            centerLat: assignment.to.centerLat,
+            centerLng: assignment.to.centerLng,
+            updatedAt: new Date().toISOString(),
+          })
+          .eq("id", assignment.id);
+        if (error) throw new Error(error.message);
+      }
+      const res = await insertCells(editing.id, auth.orgId, plan.inserts);
+
+      // Save the campus dimensions only after its complete cell dataset is valid.
       await api(`/campus/${editing.id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -248,40 +286,6 @@ function CampusesPage() {
           code: normalizeAreaCode(spec.code),
         }),
       });
-
-      if (plan.orphans.length) {
-        const { error } = await supabase
-          .from("grids")
-          .delete()
-          .in(
-            "id",
-            plan.orphans.map((o) => o.id),
-          );
-        if (error) throw new Error(error.message);
-      }
-      // Renumbered cells first go to a temporary geocode to dodge the unique index.
-      for (const u of plan.updates) {
-        const { error } = await supabase
-          .from("grids")
-          .update({ geocode: `TMP-${u.id.slice(0, 8)}` })
-          .eq("id", u.id);
-        if (error) throw new Error(error.message);
-      }
-      for (const u of plan.updates) {
-        const { error } = await supabase
-          .from("grids")
-          .update({
-            geocode: u.to.geocode,
-            row: u.to.row,
-            col: u.to.col,
-            centerLat: u.to.centerLat,
-            centerLng: u.to.centerLng,
-            updatedAt: new Date().toISOString(),
-          })
-          .eq("id", u.id);
-        if (error) throw new Error(error.message);
-      }
-      const res = await insertCells(editing.id, auth.orgId, plan.inserts);
 
       setMsg(
         `Grid updated: ${res.inserted} added${res.skipped ? ` (${res.skipped} duplicates skipped)` : ""}, ${plan.updates.length} renumbered, ${plan.orphans.length} removed.`,

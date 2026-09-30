@@ -188,6 +188,7 @@ export function planGridExtension(existing: ExistingCell[], spec: GridSpec) {
   const cells = buildGridCells(spec);
   const { dLat, dLng } = cellDegrees(spec);
   const pool = [...existing];
+  const assignments: { id: string; from: ExistingCell; to: GridCell }[] = [];
   const updates: { id: string; from: ExistingCell; to: GridCell }[] = [];
   const inserts: GridCell[] = [];
 
@@ -199,6 +200,7 @@ export function planGridExtension(existing: ExistingCell[], spec: GridSpec) {
     );
     if (hit >= 0) {
       const [match] = pool.splice(hit, 1);
+      assignments.push({ id: match.id, from: match, to: cell });
       if (match.geocode !== cell.geocode || match.row !== cell.row || match.col !== cell.col) {
         updates.push({ id: match.id, from: match, to: cell });
       }
@@ -210,6 +212,7 @@ export function planGridExtension(existing: ExistingCell[], spec: GridSpec) {
   return {
     cells,
     inserts,
+    assignments,
     updates,
     orphans: pool,
     unchanged: cells.length - inserts.length - updates.length,
