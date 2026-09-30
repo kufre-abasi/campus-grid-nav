@@ -313,15 +313,22 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   if (seg[0] === "grids") {
     const orgId = await resolveOrgId();
     if (seg.length === 1 && method === "GET") {
-      let query = supabase
-        .from("grids")
-        .select("*")
-        .eq("orgId", orgId)
-        .order("row")
-        .order("col")
-        .range(0, 9999);
-      if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
-      return (unwrap(await query) ?? []) as T;
+      const rows: unknown[] = [];
+      const pageSize = 1000;
+      for (let from = 0; ; from += pageSize) {
+        let query = supabase
+          .from("grids")
+          .select("*")
+          .eq("orgId", orgId)
+          .order("row")
+          .order("col")
+          .range(from, from + pageSize - 1);
+        if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
+        const page = unwrap(await query) ?? [];
+        rows.push(...page);
+        if (page.length < pageSize) break;
+      }
+      return rows as T;
     }
     if (seg.length === 1 && method === "POST") {
       const row = unwrap(
