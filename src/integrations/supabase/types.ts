@@ -559,7 +559,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      apply_grid_extension: {
+        Args: {
+          p_assignments: Json
+          p_campus: Json
+          p_campus_id: string
+          p_inserts: Json
+          p_orphan_ids: string[]
+        }
+        Returns: Json
+      }
     }
     Enums: {
       org_role: "VIEWER" | "EDITOR" | "ADMIN" | "OWNER"
