@@ -166,10 +166,7 @@ export default function CampusMap(props: Props) {
   const isImagery = base.id === "satellite" || base.id === "hybrid";
 
   const tileUrl =
-    base.url ??
-    (theme === "dark"
-      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png");
+    base.url ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
   const gridColor = isImagery
     ? "oklch(0.95 0.16 100)"

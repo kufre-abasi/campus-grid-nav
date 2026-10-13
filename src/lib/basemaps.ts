@@ -4,7 +4,7 @@ export type BasemapId = "default" | "satellite" | "hybrid" | "terrain" | "street
 export interface Basemap {
   id: BasemapId;
   label: string;
-  /** Tile URL; "default" resolves from the active theme instead. */
+  /** Tile URL. All sources are key-free. */
   url?: string;
   attribution: string;
   subdomains?: string;
@@ -17,8 +17,8 @@ export const BASEMAPS: Basemap[] = [
   {
     id: "default",
     label: "Default",
-    attribution: "&copy; OpenStreetMap &copy; CARTO",
-    subdomains: "abcd",
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution: "&copy; OpenStreetMap contributors",
     maxZoom: 20,
   },
   {
@@ -33,9 +33,8 @@ export const BASEMAPS: Basemap[] = [
     label: "Hybrid",
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     overlayUrl:
-      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png",
-    attribution: "Imagery &copy; Esri &middot; Labels &copy; CARTO",
-    subdomains: "abcd",
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+    attribution: "Imagery &amp; labels &copy; Esri",
     maxZoom: 19,
   },
   {

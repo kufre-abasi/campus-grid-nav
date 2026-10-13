@@ -368,11 +368,73 @@ export async function runMappedImport({
       return found;
     }
 
-    for (let i = 0; i < rows.length; i++) {
+    // Grid sheets can hold thousands of cells: validate locally, then write in
+    // batches instead of two round-trips per row.
+    if (kind === "GRIDS") {
+      const existing = new Map<string, { id: string; version: number | null }>();
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase
+          .from("grids")
+          .select("id, version, geocode")
+          .eq("campusId", campusId)
+          .range(from, from + 999);
+        if (error) throw new Error(error.message);
+        for (const g of data ?? []) existing.set(g.geocode, g);
+        if (!data || data.length < 1000) break;
+      }
+      const seen = new Set<string>();
+      const inserts: Record<string, unknown>[] = [];
+      const updates: Record<string, unknown>[] = [];
+      rows.forEach((r, i) => {
+        const line = hr + 2 + i;
+        const geocode = str(pick(r, "geocode"));
+        if (!geocode) return errors.push({ row: line, message: "Cell code is required" });
+        if (seen.has(geocode))
+          return errors.push({ row: line, message: `Duplicate cell code ${geocode} in file` });
+        const c = coordOf(r);
+        if (!c) return errors.push({ row: line, message: "A valid coordinate is required" });
+        seen.add(geocode);
+        const payload: Record<string, unknown> = {
+          orgId,
+          campusId,
+          geocode,
+          row: num(pick(r, "row")) ?? 0,
+          col: num(pick(r, "col")) ?? 0,
+          centerLat: c.lat,
+          centerLng: c.lng,
+          label: str(pick(r, "label")) || null,
+          notes: str(pick(r, "notes")) || null,
+        };
+        const ex = existing.get(geocode);
+        if (ex)
+          updates.push({
+            ...payload,
+            id: ex.id,
+            version: (ex.version ?? 1) + 1,
+            updatedAt: new Date().toISOString(),
+          });
+        else inserts.push(payload);
+      });
+      const BATCH = 500;
+      for (let i = 0; i < inserts.length; i += BATCH) {
+        const { error } = await supabase.from("grids").insert(inserts.slice(i, i + BATCH) as never);
+        if (error) errors.push({ row: 0, message: `Cells ${i + 1}–${i + BATCH}: ${error.message}` });
+        else created += Math.min(BATCH, inserts.length - i);
+      }
+      for (let i = 0; i < updates.length; i += BATCH) {
+        const { error } = await supabase
+          .from("grids")
+          .upsert(updates.slice(i, i + BATCH) as never, { onConflict: "id" });
+        if (error) errors.push({ row: 0, message: `Updates ${i + 1}–${i + BATCH}: ${error.message}` });
+        else updated += Math.min(BATCH, updates.length - i);
+      }
+    }
+
+    for (let i = 0; kind !== "GRIDS" && i < rows.length; i++) {
       const r = rows[i];
       const line = hr + 2 + i;
       try {
-        if (kind === "GRIDS") {
+        if ((kind as ImportKind) === "GRIDS") {
           const geocode = str(pick(r, "geocode"));
           if (!geocode) throw new Error("Cell code is required");
           const c = coordOf(r);
