@@ -200,8 +200,7 @@ export async function relinkRooms(campusId: string) {
  * directory of the campus rather than bare codes.
  */
 export async function populateCellLabels(campusId: string) {
-  const [g, b, f, r] = await Promise.all([
-    supabase.from("grids").select("id, geocode, label").eq("campusId", campusId),
+  const [b, f, r] = await Promise.all([
     supabase.from("buildings").select("name, geocode").eq("campusId", campusId),
     supabase.from("features").select("name, geocode").eq("campusId", campusId),
     supabase.from("rooms").select("name, geocode").eq("campusId", campusId),
@@ -218,8 +217,10 @@ export async function populateCellLabels(campusId: string) {
   (f.data ?? []).forEach((x) => add(x.geocode, x.name));
   (r.data ?? []).forEach((x) => add((x as { geocode: string | null }).geocode, x.name));
 
+  // Only the cells that hold something are read (grids can have 100k+ cells).
+  const cellsWithData = await cellsByCode(campusId, [...names.keys()], "id, geocode, label");
   let labelled = 0;
-  for (const cell of g.data ?? []) {
+  for (const cell of cellsWithData as { id: string; geocode: string; label: string | null }[]) {
     const list = names.get(cell.geocode);
     if (!list?.length) continue;
     const label = list.slice(0, 3).join(", ") + (list.length > 3 ? ` +${list.length - 3} more` : "");
@@ -230,6 +231,20 @@ export async function populateCellLabels(campusId: string) {
   return labelled;
 }
 
+/** Read only the named cells of a campus, in chunks small enough for a URL. */
+async function cellsByCode(campusId: string, codes: string[], fields: string) {
+  const out: unknown[] = [];
+  for (let i = 0; i < codes.length; i += 150) {
+    const { data } = await supabase
+      .from("grids")
+      .select(fields)
+      .eq("campusId", campusId)
+      .in("geocode", codes.slice(i, i + 150));
+    out.push(...((data as unknown[]) ?? []));
+  }
+  return out;
+}
+
 /**
  * Backfill every building, office and feature of a campus and materialise any
  * grid cells that hold data. Used by the "Auto-assign grid cells" admin action.
@@ -238,14 +253,12 @@ export async function backfillCampus(campusId: string) {
   const spec = await getCampusSpec(campusId);
   if (!spec) throw new Error("Campus not found");
 
-  const [b, f, g, rm] = await Promise.all([
+  const [b, f, rm] = await Promise.all([
     supabase.from("buildings").select("id, lat, lng").eq("campusId", campusId),
     supabase.from("features").select("id, geojson").eq("campusId", campusId),
-    supabase.from("grids").select("geocode").eq("campusId", campusId),
     supabase.from("rooms").select('id, lat, lng, "buildingId"').eq("campusId", campusId),
   ]);
 
-  const have = new Set((g.data ?? []).map((r) => r.geocode));
   const all = buildGridCells(spec);
   const byCode = new Map(all.map((c) => [c.geocode, c]));
   const needed = new Set<string>();
@@ -299,6 +312,11 @@ export async function backfillCampus(campusId: string) {
       .eq("id", row.id);
   }
 
+  const have = new Set(
+    ((await cellsByCode(campusId, [...needed], "geocode")) as { geocode: string }[]).map(
+      (r) => r.geocode,
+    ),
+  );
   const missing = [...needed].filter((c) => !have.has(c)).map((c) => byCode.get(c)!);
   if (missing.length) {
     await supabase.from("grids").insert(
