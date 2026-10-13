@@ -16,7 +16,7 @@ import { Grid3x3, Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X 
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
-export const Route = createFileRoute("/admin/editor")({
+export const Route = createFileRoute("/admin/editor")({ staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Map editor · Admin · GeoGrid" },

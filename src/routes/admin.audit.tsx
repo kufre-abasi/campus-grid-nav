@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { Download, RefreshCw, Search } from "lucide-react";
 
-export const Route = createFileRoute("/admin/audit")({ component: AuditPage });
+export const Route = createFileRoute("/admin/audit")({ staticData: { sitemap: false }, component: AuditPage });
 
 interface AuditRow {
   id: string;

@@ -4,7 +4,7 @@ import { auth } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
 import { ensureWorkspace } from "@/lib/workspace.functions";
 
-export const Route = createFileRoute("/auth/callback")({
+export const Route = createFileRoute("/auth/callback")({ staticData: { sitemap: false },
   component: Callback,
 });
 

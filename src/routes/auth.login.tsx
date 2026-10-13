@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { DEMO_ACCOUNTS, ensureWorkspace, seedDemoAccounts } from "@/lib/workspace.functions";
 
-export const Route = createFileRoute("/auth/login")({
+export const Route = createFileRoute("/auth/login")({ staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Sign in · GeoGrid Campus" },

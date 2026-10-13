@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Building2, Grid3x3, Layers, MapPin, Navigation, Users } from "lucide-react";
 
-export const Route = createFileRoute("/offices/$officeId")({
+export const Route = createFileRoute("/offices/$officeId")({ staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Office details — GeoGrid Campus" },
