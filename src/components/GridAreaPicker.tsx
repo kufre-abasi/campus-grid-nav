@@ -67,10 +67,7 @@ export default function GridAreaPicker({ spec, theme = "light", onChange, lockCe
   const [basemap, setBasemap] = useState<BasemapId>("default");
   const base = getBasemap(basemap);
   const tiles =
-    base.url ??
-    (theme === "dark"
-      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png");
+    base.url ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
   const isImagery = base.id === "satellite" || base.id === "hybrid";
   const gridColor = isImagery ? "#facc15" : "#0ea5a2";
 
