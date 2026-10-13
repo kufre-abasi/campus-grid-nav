@@ -30,6 +30,7 @@ export interface PublishedCampus {
   gridRows: number;
   gridCols: number;
   gridSizeM: number;
+  code: string | null;
 }
 
 /** An office / lecture hall captured inside a building. */
@@ -119,7 +120,7 @@ export function usePublishedCampus(): PublishedData {
     (async () => {
       const { data } = await supabase
         .from("campuses")
-        .select('id, name, address, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM"')
+        .select('id, name, address, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM", code')
         .eq("published", true)
         .order("name");
       if (cancelled) return;
@@ -145,23 +146,7 @@ export function usePublishedCampus(): PublishedData {
     setLoading(true);
     (async () => {
       const [g, b, f, r] = await Promise.all([
-        (async () => {
-          // Read every cell: the API caps responses at 1000 rows.
-          const all: any[] = [];
-          for (let from = 0; ; from += 1000) {
-            const { data, error } = await supabase
-              .from("grids")
-              .select('id, "campusId", geocode, row, col, "centerLat", "centerLng"')
-              .eq("campusId", campus.id)
-              .order("row")
-              .order("col")
-              .range(from, from + 999);
-            if (error) return { data: all, error };
-            all.push(...(data ?? []));
-            if (!data || data.length < 1000) break;
-          }
-          return { data: all, error: null };
-        })(),
+        Promise.resolve(null),
         supabase.from("buildings").select("*").eq("campusId", campus.id).order("name"),
         supabase.from("features").select("*").eq("campusId", campus.id),
         supabase
@@ -172,32 +157,23 @@ export function usePublishedCampus(): PublishedData {
       ]);
       if (cancelled) return;
 
-      const { dLat, dLng } = cellDegrees({ centerLat: campus.centerLat, sizeM: campus.gridSizeM });
-      const cells: Grid[] = (g.data ?? []).map((row) => {
-        const south = row.centerLat - dLat / 2;
-        const west = row.centerLng - dLng / 2;
-        return {
-          id: row.id,
-          geocode: row.geocode,
-          row: row.row,
-          col: row.col,
-          centerLat: row.centerLat,
-          centerLng: row.centerLng,
-          bounds: [
-            [south, west],
-            [south + dLat, west + dLng],
-          ],
-        };
-      });
-
-      const findCell = (lat: number, lng: number) =>
-        cells.find(
-          (c) =>
-            lat >= c.bounds[0][0] &&
-            lat <= c.bounds[1][0] &&
-            lng >= c.bounds[0][1] &&
-            lng <= c.bounds[1][1],
-        ) ?? null;
+      // Cells are deterministic from the campus spec, so build them locally
+      // instead of downloading 100k+ rows (same codes as the database).
+      const spec = {
+        centerLat: campus.centerLat,
+        centerLng: campus.centerLng,
+        rows: campus.gridRows,
+        cols: campus.gridCols,
+        sizeM: campus.gridSizeM,
+        code: campus.code || deriveAreaCode(campus.name),
+      };
+      const cells: Grid[] = buildGridCells(spec).map((c) => ({ ...c, id: c.geocode }));
+      const byCode = new Map(cells.map((c) => [c.geocode, c]));
+      void g;
+      const findCell = (lat: number, lng: number) => {
+        const code = geocodeAt(spec, lat, lng);
+        return code ? (byCode.get(code) ?? null) : null;
+      };
 
       setGrids(cells);
       setBuildings(

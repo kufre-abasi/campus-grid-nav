@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   MapContainer,
   TileLayer,
@@ -140,6 +140,58 @@ function RecenterControl({ anchor }: { anchor: [number, number] | null }) {
   );
 }
 
+/**
+ * Draws only the cells inside the current view (5 m grids have 100k+ cells).
+ * When too many would be visible, the user is asked to zoom in.
+ */
+function VisibleGrid({
+  grids,
+  color,
+  onGridClick,
+}: {
+  grids: Grid[];
+  color: string;
+  onGridClick: (g: Grid) => void;
+}) {
+  const map = useMap();
+  const [view, setView] = useState(() => map.getBounds());
+  useMapEvents({ moveend: () => setView(map.getBounds()), zoomend: () => setView(map.getBounds()) });
+  const MAX = 2500;
+  const visible: Grid[] = [];
+  let tooMany = false;
+  for (const g of grids) {
+    const [[s, w], [n, e]] = g.bounds;
+    if (n < view.getSouth() || s > view.getNorth() || e < view.getWest() || w > view.getEast()) continue;
+    if (visible.length >= MAX) {
+      tooMany = true;
+      break;
+    }
+    visible.push(g);
+  }
+  if (tooMany) return null;
+  return (
+    <>
+      {visible.map((g) => (
+        <Rectangle
+          key={g.id}
+          bounds={g.bounds}
+          pathOptions={{ color, weight: 0.6, fillOpacity: 0.04, opacity: 0.5 }}
+          eventHandlers={{ click: () => onGridClick(g) }}
+        >
+          <Popup>
+            <div className="text-sm">
+              <div className="font-semibold">{g.geocode}</div>
+              <div className="text-xs opacity-70">
+                {g.centerLat.toFixed(6)}, {g.centerLng.toFixed(6)}
+              </div>
+            </div>
+          </Popup>
+        </Rectangle>
+      ))}
+    </>
+  );
+}
+
 export default function CampusMap(props: Props) {
   const {
     showGrid,
@@ -191,24 +243,7 @@ export default function CampusMap(props: Props) {
         <TileLayer url={base.overlayUrl} subdomains="abcd" maxZoom={base.maxZoom ?? 20} />
       )}
 
-      {showGrid &&
-        grids.map((g) => (
-          <Rectangle
-            key={g.id}
-            bounds={g.bounds}
-            pathOptions={{ color: gridColor, weight: 0.6, fillOpacity: 0.04, opacity: 0.5 }}
-            eventHandlers={{ click: () => onGridClick(g) }}
-          >
-            <Popup>
-              <div className="text-sm">
-                <div className="font-semibold">{g.geocode}</div>
-                <div className="text-xs opacity-70">
-                  {g.centerLat.toFixed(6)}, {g.centerLng.toFixed(6)}
-                </div>
-              </div>
-            </Popup>
-          </Rectangle>
-        ))}
+      {showGrid && <VisibleGrid grids={grids} color={gridColor} onGridClick={onGridClick} />}
 
       {buildings.map((b) => (
         <Marker
