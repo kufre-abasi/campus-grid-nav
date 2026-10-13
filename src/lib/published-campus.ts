@@ -145,12 +145,23 @@ export function usePublishedCampus(): PublishedData {
     setLoading(true);
     (async () => {
       const [g, b, f, r] = await Promise.all([
-        supabase
-          .from("grids")
-          .select('id, "campusId", geocode, row, col, "centerLat", "centerLng"')
-          .eq("campusId", campus.id)
-          .order("row")
-          .order("col"),
+        (async () => {
+          // Read every cell: the API caps responses at 1000 rows.
+          const all: any[] = [];
+          for (let from = 0; ; from += 1000) {
+            const { data, error } = await supabase
+              .from("grids")
+              .select('id, "campusId", geocode, row, col, "centerLat", "centerLng"')
+              .eq("campusId", campus.id)
+              .order("row")
+              .order("col")
+              .range(from, from + 999);
+            if (error) return { data: all, error };
+            all.push(...(data ?? []));
+            if (!data || data.length < 1000) break;
+          }
+          return { data: all, error: null };
+        })(),
         supabase.from("buildings").select("*").eq("campusId", campus.id).order("name"),
         supabase.from("features").select("*").eq("campusId", campus.id),
         supabase
