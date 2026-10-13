@@ -280,3 +280,37 @@ export function downloadText(filename: string, content: string, mime = "text/pla
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** Centre of the cell containing a point, or null when it is off-grid. */
+export function cellCenterAt(spec: GridSpec, lat: number, lng: number) {
+  const { dLat, dLng } = cellDegrees(spec);
+  const [[south, west]] = gridBounds(spec);
+  const row = Math.floor((lat - south) / dLat);
+  const col = Math.floor((lng - west) / dLng);
+  if (row < 0 || col < 0 || row >= spec.rows || col >= spec.cols) return null;
+  return { lat: south + (row + 0.5) * dLat, lng: west + (col + 0.5) * dLng };
+}
+
+/**
+ * Surveyed control points anchor the grid: after a resize, each control point
+ * must sit in a cell whose centre has not moved (tolerance in metres).
+ * Returns the names of control points whose cell would shift.
+ */
+export function controlPointDrift(
+  before: GridSpec,
+  after: GridSpec,
+  points: { name: string; lat: number; lng: number }[],
+  toleranceM = 0.5,
+): string[] {
+  return points
+    .filter((p) => {
+      const a = cellCenterAt(before, p.lat, p.lng);
+      if (!a) return false;
+      const b = cellCenterAt(after, p.lat, p.lng);
+      if (!b) return true;
+      const dy = (a.lat - b.lat) * M_PER_DEG_LAT;
+      const dx = (a.lng - b.lng) * mPerDegLng(a.lat);
+      return Math.hypot(dx, dy) > toleranceM;
+    })
+    .map((p) => p.name);
+}
