@@ -140,7 +140,7 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
       (
         await supabase
           .from(table as never)
-          .select("id", { count: "exact", head: true })
+          .select("id", { count: table === "grids" ? "estimated" : "exact", head: true })
           .eq("orgId", orgId)
       ).count ?? 0;
     const [campuses, grids, buildings, features, members, imports] = await Promise.all([
@@ -315,20 +315,71 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   if (seg[0] === "grids") {
     const orgId = await resolveOrgId();
     if (seg.length === 1 && method === "GET") {
+      const campusId = q.get("campusId");
+      const fields = q.get("fields") || "*";
+      if (campusId) {
+        // Large (5 m) grids: read whole rows of cells in parallel bands that
+        // each fit the 1000-row response cap, using the (campusId,row,col) index.
+        const { data: c } = await supabase
+          .from("campuses")
+          .select('"gridRows", "gridCols"')
+          .eq("id", campusId)
+          .maybeSingle();
+        const cols = Math.max(1, c?.gridCols ?? 1000);
+        const maxRow = Math.max(0, (c?.gridRows ?? 1) - 1);
+        const band = Math.max(1, Math.floor(1000 / cols));
+        const bands: [number, number][] = [];
+        for (let r = 0; r <= maxRow; r += band) bands.push([r, Math.min(maxRow, r + band - 1)]);
+        const out: unknown[][] = new Array(bands.length);
+        const fetchBand = async (i: number) => {
+          const [a, b] = bands[i];
+          const all: unknown[] = [];
+          for (let from = 0; ; from += 1000) {
+            const page =
+              unwrap(
+                await supabase
+                  .from("grids")
+                  .select(fields)
+                  .eq("campusId", campusId)
+                  .gte("row", a)
+                  .lte("row", b)
+                  .order("row")
+                  .order("col")
+                  .range(from, from + 999),
+              ) ?? [];
+            all.push(...(page as unknown[]));
+            if ((page as unknown[]).length < 1000) break;
+          }
+          out[i] = all;
+        };
+        let next = 0;
+        const worker = async () => {
+          while (next < bands.length) await fetchBand(next++);
+        };
+        await Promise.all(Array.from({ length: Math.min(8, bands.length) }, worker));
+        // Cells that sit outside the current rows (stale) are picked up too.
+        const tail =
+          unwrap(
+            await supabase.from("grids").select(fields).eq("campusId", campusId).gt("row", maxRow).limit(1000),
+          ) ?? [];
+        return [...out.flat(), ...(tail as unknown[])] as T;
+      }
       const rows: unknown[] = [];
       const pageSize = 1000;
       for (let from = 0; ; from += pageSize) {
-        let query = supabase
-          .from("grids")
-          .select("*")
-          .eq("orgId", orgId)
-          .order("row")
-          .order("col")
-          .range(from, from + pageSize - 1);
-        if (q.get("campusId")) query = query.eq("campusId", q.get("campusId")!);
-        const page = unwrap(await query) ?? [];
-        rows.push(...page);
-        if (page.length < pageSize) break;
+        const page =
+          unwrap(
+            await supabase
+              .from("grids")
+              .select(fields)
+              .eq("orgId", orgId)
+              .order("campusId")
+              .order("row")
+              .order("col")
+              .range(from, from + pageSize - 1),
+          ) ?? [];
+        rows.push(...(page as unknown[]));
+        if ((page as unknown[]).length < pageSize) break;
       }
       return rows as T;
     }

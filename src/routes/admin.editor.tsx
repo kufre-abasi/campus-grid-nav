@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, auth } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
-import { cellDegrees, deriveAreaCode, gridCoverage, type GridSpec } from "@/lib/grid-builder";
+import { buildGridCells, deriveAreaCode, gridCoverage, type GridSpec } from "@/lib/grid-builder";
 import GridAreaPicker from "@/components/GridAreaPicker";
 import { backfillCampus, clearSpecCache, populateCellLabels } from "@/lib/auto-geocode";
 import type { Grid as MapGrid } from "@/lib/campus-data";
@@ -102,7 +102,6 @@ function EditorPage() {
   const [campusId, setCampusId] = useState<string>("");
   const [features, setFeatures] = useState<FeatureRow[]>([]);
   const [buildings, setBuildings] = useState<BuildingRow[]>([]);
-  const [gridCells, setGridCells] = useState<GridRow[]>([]);
   const [showGrid, setShowGrid] = useState(true);
   const [basemap, setBasemap] = useState<BasemapId>("default");
   const [drawMode, setDrawMode] = useState<DrawMode>("none");
@@ -135,18 +134,15 @@ function EditorPage() {
     if (!campusId) {
       setFeatures([]);
       setBuildings([]);
-      setGridCells([]);
       return;
     }
     Promise.all([
       api<FeatureRow[]>(`/features?campusId=${campusId}`),
       api<BuildingRow[]>(`/buildings?campusId=${campusId}`),
-      api<GridRow[]>(`/grids?campusId=${campusId}`),
     ])
-      .then(([f, b, g]) => {
+      .then(([f, b]) => {
         setFeatures(f);
         setBuildings(b);
-        setGridCells(g);
       })
       .catch((e) => setErr(e.message));
   };
@@ -210,29 +206,19 @@ function EditorPage() {
   }
 
   /** Grid rectangles for the selected campus (cell size drives the bounds). */
+  // Cells are deterministic from the campus spec, so they are built locally
+  // instead of downloading every row of a large 5 m grid.
   const gridsForMap: MapGrid[] = useMemo(() => {
     if (!campus) return [];
-    const { dLat, dLng } = cellDegrees({
+    return buildGridCells({
       centerLat: campus.centerLat,
-      sizeM: campus.gridSizeM ?? 50,
-    });
-    return gridCells.map((c) => {
-      const south = c.centerLat - dLat / 2;
-      const west = c.centerLng - dLng / 2;
-      return {
-        id: c.id,
-        geocode: c.geocode,
-        row: c.row,
-        col: c.col,
-        centerLat: c.centerLat,
-        centerLng: c.centerLng,
-        bounds: [
-          [south, west],
-          [south + dLat, west + dLng],
-        ] as [[number, number], [number, number]],
-      };
-    });
-  }, [campus, gridCells]);
+      centerLng: campus.centerLng,
+      rows: campus.gridRows ?? 10,
+      cols: campus.gridCols ?? 10,
+      sizeM: campus.gridSizeM ?? 5,
+      code: (campus as { code?: string | null }).code || deriveAreaCode(campus.name),
+    }).map((c) => ({ ...c, id: c.geocode }));
+  }, [campus]);
 
   function onMapClick(lat: number, lng: number) {
     setErr(null);

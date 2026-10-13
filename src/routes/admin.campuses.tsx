@@ -8,6 +8,7 @@ import {
   cellDegrees,
   gridCoverage,
   planGridExtension,
+  edgeExtension,
   cellsToCsv,
   cellsToGeoJson,
   downloadText,
@@ -87,20 +88,20 @@ const campusSchema = z
       .number()
       .int()
       .min(1, "Grid needs at least one row.")
-      .max(200, "Rows must be 200 or fewer."),
+      .max(2000, "Rows must be 2000 or fewer."),
     cols: z
       .number()
       .int()
       .min(1, "Grid needs at least one column.")
-      .max(200, "Columns must be 200 or fewer."),
+      .max(2000, "Columns must be 2000 or fewer."),
     sizeM: z
       .number()
       .int()
       .min(5, "Cell size must be between 5 m and 1000 m.")
       .max(1000, "Cell size must be between 5 m and 1000 m."),
   })
-  .refine((v) => v.rows * v.cols <= 4000, {
-    message: "Grid too large — keep it under 4000 cells.",
+  .refine((v) => v.rows * v.cols <= 1_000_000, {
+    message: "Grid too large — keep it under 1,000,000 cells.",
   });
 
 function CampusesPage() {
@@ -128,10 +129,35 @@ function CampusesPage() {
   const coverage = useMemo(() => gridCoverage(spec), [spec]);
   const cells = useMemo(() => (spec.rows * spec.cols <= 4000 ? buildGridCells(spec) : []), [spec]);
   const cellCount = spec.rows * spec.cols;
-  const plan = useMemo(
-    () => (editing ? planGridExtension(existing, spec) : null),
-    [editing, existing, spec],
-  );
+  const beforeSpec: GridSpec | null = editing
+    ? {
+        centerLat: editing.centerLat,
+        centerLng: editing.centerLng,
+        rows: editing.gridRows ?? spec.rows,
+        cols: editing.gridCols ?? spec.cols,
+        sizeM: editing.gridSizeM ?? spec.sizeM,
+        code: spec.code,
+      }
+    : null;
+  /** Edge-only growth is planned arithmetically and applied in the database. */
+  const edges = beforeSpec ? edgeExtension(beforeSpec, spec) : null;
+  const plan = useMemo(() => {
+    if (!editing || !beforeSpec) return null;
+    const e = beforeSpec ? edgeExtension(beforeSpec, spec) : null;
+    if (e) {
+      const oldCount = beforeSpec.rows * beforeSpec.cols;
+      const renum = e.south || e.west || spec.code !== (editing.code || deriveAreaCode(editing.name)) ? oldCount : 0;
+      const fake = (n: number) => ({ length: n }) as unknown as never[];
+      return {
+        inserts: fake(spec.rows * spec.cols - oldCount),
+        updates: fake(renum),
+        assignments: fake(oldCount),
+        orphans: fake(0),
+        unchanged: oldCount - renum,
+      };
+    }
+    return planGridExtension(existing, spec);
+  }, [editing, existing, spec]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function num(v: string, fallback: number) {
     const n = parseFloat(v);
@@ -232,8 +258,38 @@ function CampusesPage() {
     setErr(null);
     setMsg(null);
     try {
+      if (edges && beforeSpec) {
+        const drift = await controlDrift(editing.id, beforeSpec, spec);
+        if (drift.length)
+          throw new Error(
+            `This change would move the grid off its control points (${drift.slice(0, 3).join(", ")}). Only add whole cells on the edges.`,
+          );
+        const { data, error } = await supabase.rpc("extend_campus_grid", {
+          p_campus_id: editing.id,
+          p_south: edges.south,
+          p_west: edges.west,
+          p_campus: {
+            name: name.trim(),
+            address: address.trim() || null,
+            centerLat: spec.centerLat,
+            centerLng: spec.centerLng,
+            gridRows: spec.rows,
+            gridCols: spec.cols,
+            code: normalizeAreaCode(spec.code),
+          },
+        });
+        if (error) throw new Error(error.message);
+        const r = (data ?? {}) as { inserted?: number; renumbered?: number };
+        setMsg(`Grid updated: ${r.inserted ?? 0} added, ${r.renumbered ?? 0} renumbered, 0 removed.`);
+        setConfirming(false);
+        clearSpecCache(editing.id);
+        await backfillCampus(editing.id);
+        setEditing({ ...editing, centerLat: spec.centerLat, centerLng: spec.centerLng, gridRows: spec.rows, gridCols: spec.cols });
+        await load();
+        return;
+      }
       // Re-plan against the live database rows so stale data can't cause code clashes.
-      const fresh = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(editing.id)}`);
+      const fresh = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(editing.id)}&fields=id,geocode,row,col,centerLat,centerLng`);
       const plan = planGridExtension(fresh, spec);
       // Surveyed control points anchor the grid: refuse any change that would move their cells.
       const { data: controls } = await supabase
@@ -263,7 +319,8 @@ function CampusesPage() {
       const { data: result, error } = await supabase.rpc("apply_grid_extension", {
         p_campus_id: editing.id,
         p_orphan_ids: plan.orphans.map((cell) => cell.id),
-        p_assignments: plan.assignments.map((assignment) => ({
+        // Only cells whose code/position changes need rewriting; unchanged cells keep theirs.
+        p_assignments: plan.updates.map((assignment) => ({
           id: assignment.id,
           geocode: assignment.to.geocode,
           row: assignment.to.row,
@@ -293,7 +350,7 @@ function CampusesPage() {
       const res = (result ?? {}) as { inserted?: number; assigned?: number; removed?: number };
 
       setMsg(
-        `Grid updated: ${res.inserted ?? plan.inserts.length} added, ${res.assigned ?? plan.assignments.length} retained, ${res.removed ?? plan.orphans.length} removed.`,
+        `Grid updated: ${res.inserted ?? plan.inserts.length} added, ${plan.assignments.length} retained (${res.assigned ?? plan.updates.length} renumbered), ${res.removed ?? plan.orphans.length} removed.`,
       );
 
       setConfirming(false);
@@ -310,7 +367,7 @@ function CampusesPage() {
   }
 
   async function loadExisting(campusId: string) {
-    const rows = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(campusId)}`);
+    const rows = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(campusId)}&fields=id,geocode,row,col,centerLat,centerLng`);
     setExisting(rows);
   }
 
@@ -328,7 +385,10 @@ function CampusesPage() {
       sizeM: c.gridSizeM ?? 50,
       code: c.code || deriveAreaCode(c.name),
     });
-    await loadExisting(c.id).catch((e) => setErr(e.message));
+    // Big grids are extended arithmetically; only small ones need every cell row.
+    setExisting([]);
+    if ((c.gridRows ?? 10) * (c.gridCols ?? 10) <= 20000)
+      await loadExisting(c.id).catch((e) => setErr(e.message));
   }
 
   function cancelEdit() {
@@ -404,36 +464,21 @@ function CampusesPage() {
 
   async function exportCampusCells(c: Campus, fmt: "csv" | "geojson") {
     try {
-      const rows = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(c.id)}`);
-      const s: GridSpec = {
+      // Cells are deterministic from the campus spec — no need to download them.
+      const merged = buildGridCells({
         centerLat: c.centerLat,
         centerLng: c.centerLng,
         rows: c.gridRows ?? 10,
         cols: c.gridCols ?? 10,
-        sizeM: c.gridSizeM ?? 50,
-      };
-      const built = buildGridCells(s);
-      const byCode = new Map(built.map((x) => [x.geocode, x]));
-      const merged = rows.map(
-        (r) =>
-          byCode.get(r.geocode) ?? {
-            geocode: r.geocode,
-            row: r.row,
-            col: r.col,
-            centerLat: r.centerLat,
-            centerLng: r.centerLng,
-            bounds: [
-              [r.centerLat, r.centerLng],
-              [r.centerLat, r.centerLng],
-            ] as [[number, number], [number, number]],
-          },
-      );
+        sizeM: c.gridSizeM ?? 5,
+        code: c.code || deriveAreaCode(c.name),
+      });
       const slug = c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
       if (fmt === "csv") downloadText(`${slug}-grid.csv`, cellsToCsv(merged), "text/csv");
       else
         downloadText(
           `${slug}-grid.geojson`,
-          JSON.stringify(cellsToGeoJson(merged, c.name), null, 2),
+          JSON.stringify(cellsToGeoJson(merged, c.name)),
           "application/geo+json",
         );
     } catch (e: any) {
@@ -796,6 +841,22 @@ function Info({ label, value }: { label: string; value: string }) {
       <div className="truncate">{value}</div>
     </div>
   );
+}
+
+/** Names of surveyed control points whose cell centre would move. */
+async function controlDrift(campusId: string, before: GridSpec, after: GridSpec) {
+  const { data: controls } = await supabase
+    .from("features")
+    .select("name, geojson")
+    .eq("campusId", campusId)
+    .eq("category", "control");
+  const points = (controls ?? []).flatMap((f: any) => {
+    const c = f.geojson?.geometry?.coordinates;
+    return f.geojson?.geometry?.type === "Point" && Array.isArray(c)
+      ? [{ name: f.name as string, lat: Number(c[1]), lng: Number(c[0]) }]
+      : [];
+  });
+  return controlPointDrift(before, after, points);
 }
 
 /**

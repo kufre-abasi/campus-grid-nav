@@ -187,19 +187,34 @@ export function geocodeAt(spec: GridSpec, lat: number, lng: number): string | nu
 export function planGridExtension(existing: ExistingCell[], spec: GridSpec) {
   const cells = buildGridCells(spec);
   const { dLat, dLng } = cellDegrees(spec);
-  const pool = [...existing];
+  const [[south, west]] = gridBounds(spec);
+  // Index existing cells by the new-layout slot their centre falls in (O(n)).
+  const slot = new Map<string, ExistingCell>();
+  const orphans: ExistingCell[] = [];
+  for (const e of existing) {
+    const r = Math.floor((e.centerLat - south) / dLat);
+    const c = Math.floor((e.centerLng - west) / dLng);
+    const cLat = south + (r + 0.5) * dLat;
+    const cLng = west + (c + 0.5) * dLng;
+    const key = `${r}:${c}`;
+    if (
+      r < 0 || c < 0 || r >= spec.rows || c >= spec.cols ||
+      Math.abs(e.centerLat - cLat) >= dLat / 2 ||
+      Math.abs(e.centerLng - cLng) >= dLng / 2 ||
+      slot.has(key)
+    ) {
+      orphans.push(e);
+      continue;
+    }
+    slot.set(key, e);
+  }
   const assignments: { id: string; from: ExistingCell; to: GridCell }[] = [];
   const updates: { id: string; from: ExistingCell; to: GridCell }[] = [];
   const inserts: GridCell[] = [];
 
   for (const cell of cells) {
-    const hit = pool.findIndex(
-      (e) =>
-        Math.abs(e.centerLat - cell.centerLat) < dLat / 2 &&
-        Math.abs(e.centerLng - cell.centerLng) < dLng / 2,
-    );
-    if (hit >= 0) {
-      const [match] = pool.splice(hit, 1);
+    const match = slot.get(`${cell.row}:${cell.col}`);
+    if (match) {
       assignments.push({ id: match.id, from: match, to: cell });
       if (match.geocode !== cell.geocode || match.row !== cell.row || match.col !== cell.col) {
         updates.push({ id: match.id, from: match, to: cell });
@@ -208,6 +223,7 @@ export function planGridExtension(existing: ExistingCell[], spec: GridSpec) {
       inserts.push(cell);
     }
   }
+  const pool = orphans;
 
   return {
     cells,
@@ -313,4 +329,24 @@ export function controlPointDrift(
       return Math.hypot(dx, dy) > toleranceM;
     })
     .map((p) => p.name);
+}
+
+/**
+ * When `after` only adds whole cells around `before` (same cell size), return
+ * how many rows/cols were added on each side; otherwise null.
+ */
+export function edgeExtension(before: GridSpec, after: GridSpec) {
+  if (before.sizeM !== after.sizeM) return null;
+  const { dLat, dLng } = cellDegrees(before);
+  const [[s0, w0]] = gridBounds(before);
+  const [[s1, w1]] = gridBounds(after);
+  const south = (s0 - s1) / dLat;
+  const west = (w0 - w1) / dLng;
+  const rs = Math.round(south);
+  const rw = Math.round(west);
+  if (Math.abs(south - rs) > 0.01 || Math.abs(west - rw) > 0.01) return null;
+  const north = after.rows - before.rows - rs;
+  const east = after.cols - before.cols - rw;
+  if (rs < 0 || rw < 0 || north < 0 || east < 0) return null;
+  return { south: rs, west: rw, north, east };
 }

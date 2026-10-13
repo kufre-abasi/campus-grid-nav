@@ -43,6 +43,41 @@
       "when": 1791921853907,
       "tag": "0005_grid_label_helpers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791925192312,
+      "tag": "0006_grid_scale_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791925656642,
+      "tag": "0007_extend_campus_grid_rpc",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791926103687,
+      "tag": "0008_deferrable_grid_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791926296601,
+      "tag": "0009_fast_grid_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791926481567,
+      "tag": "0010_extend_grid_definer",
+      "breakpoints": true
     }
   ]
 }

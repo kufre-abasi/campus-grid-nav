@@ -569,6 +569,15 @@ export type Database = {
         }
         Returns: Json
       }
+      extend_campus_grid: {
+        Args: {
+          p_campus: Json
+          p_campus_id: string
+          p_south: number
+          p_west: number
+        }
+        Returns: Json
+      }
     }
     Enums: {
       org_role: "VIEWER" | "EDITOR" | "ADMIN" | "OWNER"

@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { backfillCampus, populateCellLabels } from "@/lib/auto-geocode";
-import { rowLabel, downloadText } from "@/lib/grid-builder";
+import { rowLabel, downloadText, buildGridCells, deriveAreaCode } from "@/lib/grid-builder";
+import { supabase } from "@/integrations/supabase/client";
 import * as XLSX from "xlsx";
 
 export const Route = createFileRoute("/admin/grids")({ component: GridsPage });
@@ -40,6 +41,68 @@ interface Occupant {
   lng?: number | null;
 }
 
+/**
+ * Cells are deterministic from the campus spec, so the full list is built in
+ * the browser. Only cells that carry edits (label, notes, version > 1) are read
+ * from the database and merged in — one small query instead of 350+ pages.
+ */
+async function loadCells(campusId: string): Promise<Grid[]> {
+  const { data: c, error } = await supabase
+    .from("campuses")
+    .select('name, code, "centerLat", "centerLng", "gridRows", "gridCols", "gridSizeM", "updatedAt"')
+    .eq("id", campusId)
+    .single();
+  if (error || !c) throw new Error(error?.message ?? "Campus not found");
+  const edited = new Map<string, Grid>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error: e2 } = await supabase
+      .from("grids")
+      .select("*")
+      .eq("campusId", campusId)
+      .or("label.not.is.null,notes.not.is.null,version.gt.1")
+      .range(from, from + 999);
+    if (e2) throw new Error(e2.message);
+    for (const g of (data ?? []) as Grid[]) edited.set(g.geocode, g);
+    if (!data || data.length < 1000) break;
+  }
+  return buildGridCells({
+    centerLat: c.centerLat,
+    centerLng: c.centerLng,
+    rows: c.gridRows,
+    cols: c.gridCols,
+    sizeM: c.gridSizeM,
+    code: c.code || deriveAreaCode(c.name),
+  }).map(
+    (cell) =>
+      edited.get(cell.geocode) ?? {
+        id: "",
+        campusId,
+        geocode: cell.geocode,
+        row: cell.row,
+        col: cell.col,
+        centerLat: cell.centerLat,
+        centerLng: cell.centerLng,
+        label: null,
+        notes: null,
+        version: 1,
+        updatedAt: c.updatedAt,
+      },
+  );
+}
+
+/** Database id of a cell that was built locally (looked up by its code). */
+async function cellId(g: Grid) {
+  if (g.id) return g.id;
+  const { data } = await supabase
+    .from("grids")
+    .select("id")
+    .eq("campusId", g.campusId)
+    .eq("geocode", g.geocode)
+    .maybeSingle();
+  if (!data) throw new Error(`Cell ${g.geocode} is not saved yet`);
+  return data.id;
+}
+
 function GridsPage() {
   const [campuses, setCampuses] = useState<{ id: string; name: string }[]>([]);
   const [campusId, setCampusId] = useState("");
@@ -52,6 +115,11 @@ function GridsPage() {
   const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<Grid | null>(null);
   const [selected, setSelected] = useState<Grid | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [onlyFilled, setOnlyFilled] = useState(true);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const PAGE = 200;
   const [history, setHistory] = useState<AuditRow[] | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
 
@@ -67,8 +135,9 @@ function GridsPage() {
   const load = () => {
     if (!campusId) return;
     const cid = encodeURIComponent(campusId);
+    setLoading(true);
     Promise.all([
-      api<Grid[]>(`/grids?campusId=${cid}`),
+      loadCells(campusId),
       api<Occupant[]>(`/buildings?campusId=${cid}`),
       api<Occupant[]>(`/rooms?campusId=${cid}`),
       api<Occupant[]>(`/features?campusId=${cid}`),
@@ -79,7 +148,8 @@ function GridsPage() {
         setRooms(r);
         setFeatures(f);
       })
-      .catch((e) => setErr(e.message));
+      .catch((e) => setErr(e.message))
+      .finally(() => setLoading(false));
   };
   useEffect(() => {
     load();
@@ -99,6 +169,19 @@ function GridsPage() {
     features.forEach((x) => bump(x.geocode, "f"));
     return m;
   }, [buildings, rooms, features]);
+
+  /** Table rows: filtered and paged so 100k+ cells never hit the page at once. */
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return grids.filter(
+      (g) =>
+        (!onlyFilled || counts.has(g.geocode) || g.label || g.notes) &&
+        (!q || g.geocode.toLowerCase().includes(q) || (g.label ?? "").toLowerCase().includes(q)),
+    );
+  }, [grids, counts, onlyFilled, search]);
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE));
+  const pageRows = visible.slice(page * PAGE, page * PAGE + PAGE);
+  useEffect(() => setPage(0), [campusId, onlyFilled, search]);
 
   async function refreshCells() {
     if (!campusId) return;
@@ -120,7 +203,16 @@ function GridsPage() {
 
   /** One export record per grid cell, with everything that sits inside it. */
   function buildExport() {
-    const by = (list: Occupant[], code: string) => list.filter((x) => x.geocode === code);
+    // Group once so each cell lookup is O(1) even on 100k+ cell grids.
+    const group = (list: Occupant[]) => {
+      const m = new Map<string, Occupant[]>();
+      for (const x of list) if (x.geocode) (m.get(x.geocode) ?? m.set(x.geocode, []).get(x.geocode)!).push(x);
+      return m;
+    };
+    const gb = group(buildings), gr = group(rooms), gf = group(features);
+    const none: Occupant[] = [];
+    const by = (list: Occupant[], code: string) =>
+      (list === buildings ? gb : list === rooms ? gr : gf).get(code) ?? none;
     const campusName = campuses.find((c) => c.id === campusId)?.name ?? "campus";
     return {
       campusName,
@@ -171,7 +263,7 @@ function GridsPage() {
     const { campusName, records } = buildExport();
     downloadText(
       `${campusName.replace(/\W+/g, "-").toLowerCase()}-grid.json`,
-      JSON.stringify({ campus: campusName, cellCount: records.length, grid: records }, null, 2),
+      JSON.stringify({ campus: campusName, cellCount: records.length, grid: records }),
       "application/json",
     );
   }
@@ -216,12 +308,12 @@ function GridsPage() {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(officeRows), "Offices");
     if (featureRows.length)
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(featureRows), "Features");
-    XLSX.writeFile(wb, `${campusName.replace(/\W+/g, "-").toLowerCase()}-grid.xlsx`);
+    XLSX.writeFile(wb, `${campusName.replace(/\W+/g, "-").toLowerCase()}-grid.xlsx`, { compression: true });
   }
 
   async function save() {
     if (!editing) return;
-    await api(`/grids/${editing.id}`, {
+    await api(`/grids/${await cellId(editing)}`, {
       method: "PATCH",
       body: JSON.stringify({
         label: editing.label,
@@ -330,14 +422,14 @@ function GridsPage() {
           </button>
           <button
             onClick={exportJson}
-            disabled={!grids.length}
+            disabled={!grids.length || loading}
             className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60"
           >
             Export JSON
           </button>
           <button
             onClick={exportXlsx}
-            disabled={!grids.length}
+            disabled={!grids.length || loading}
             className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60"
           >
             Export Excel
@@ -346,6 +438,41 @@ function GridsPage() {
       </div>
       {note && <p className="text-sm text-emerald-600 dark:text-emerald-400">{note}</p>}
       {err && <p className="text-sm text-destructive">{err}</p>}
+
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search code or name, e.g. UNIUYO-MC-KB267"
+          className="w-72 rounded-md border border-border bg-background px-2 py-1.5"
+        />
+        <label className="inline-flex items-center gap-2">
+          <input type="checkbox" checked={onlyFilled} onChange={(e) => setOnlyFilled(e.target.checked)} />
+          Only cells with contents
+        </label>
+        <span className="text-muted-foreground">
+          {loading
+            ? "Loading cells…"
+            : `${visible.length.toLocaleString()} of ${grids.length.toLocaleString()} cells`}
+        </span>
+        <span className="ml-auto inline-flex items-center gap-2">
+          <button
+            disabled={page === 0}
+            onClick={() => setPage((p) => p - 1)}
+            className="rounded-md border border-border px-2 py-1 disabled:opacity-50"
+          >
+            Prev
+          </button>
+          Page {page + 1} / {pages}
+          <button
+            disabled={page >= pages - 1}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded-md border border-border px-2 py-1 disabled:opacity-50"
+          >
+            Next
+          </button>
+        </span>
+      </div>
 
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
@@ -363,9 +490,9 @@ function GridsPage() {
             </tr>
           </thead>
           <tbody>
-            {grids.map((g) => (
+            {pageRows.map((g) => (
               <tr
-                key={g.id}
+                key={g.geocode}
                 onClick={() => setSelected(g)}
                 className="cursor-pointer border-t border-border hover:bg-muted/50"
                 title="Click for cell details"
@@ -390,13 +517,13 @@ function GridsPage() {
                     Edit
                   </button>
                   <button
-                    onClick={() => openHistory(g.id)}
+                    onClick={() => cellId(g).then(openHistory).catch((e) => setErr(e.message))}
                     className="text-xs text-muted-foreground hover:underline"
                   >
                     History
                   </button>
                   <button
-                    onClick={() => remove(g.id)}
+                    onClick={() => cellId(g).then(remove).catch((e) => setErr(e.message))}
                     className="text-xs text-destructive hover:underline"
                   >
                     Delete
@@ -404,10 +531,14 @@ function GridsPage() {
                 </td>
               </tr>
             ))}
-            {grids.length === 0 && (
+            {pageRows.length === 0 && !loading && (
               <tr>
                 <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground">
-                  {campusId ? "No cells yet — upload data or refresh cells." : "Choose a campus."}
+                  {!campusId
+                    ? "Choose a campus."
+                    : grids.length
+                      ? "No cells match. Untick \"Only cells with contents\" to see every cell."
+                      : "No cells yet — upload data or refresh cells."}
                 </td>
               </tr>
             )}
