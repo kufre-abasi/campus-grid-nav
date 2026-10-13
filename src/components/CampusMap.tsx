@@ -6,6 +6,7 @@ import {
   Polygon,
   Marker,
   Popup,
+  Tooltip,
   Polyline,
   CircleMarker,
   useMapEvents,
@@ -48,6 +49,7 @@ export interface DrawnFeature {
   name: string;
   category: string;
   color?: string | null;
+  controlOrder?: number;
   coords: [number, number][];
 }
 
@@ -256,7 +258,9 @@ export default function CampusMap(props: Props) {
 
       {drawnFeatures.map((f) => {
         if (!f.coords || f.coords.length === 0) return null;
-        const featureColor = validFeatureColor(f.color) ? f.color :
+        const isControl = f.category.toLowerCase() === "control";
+        const featureColor = validFeatureColor(f.color) ? f.color : isControl
+          ? "var(--map-control-point)" :
           f.category?.toLowerCase().includes("path") || f.category?.toLowerCase().includes("road")
             ? theme === "dark"
               ? "oklch(0.85 0.16 90)"
@@ -267,7 +271,10 @@ export default function CampusMap(props: Props) {
             <div className="text-sm">
               <div className="font-semibold">{f.name}</div>
               <div className="text-xs opacity-70">
-                {f.category} · {f.type}
+                {f.controlOrder === 2 ? "Second-order control point" : f.category} · {f.type}
+              </div>
+              <div className="text-xs opacity-70">
+                {f.coords[0][0].toFixed(6)}, {f.coords[0][1].toFixed(6)}
               </div>
             </div>
           </Popup>
@@ -277,10 +284,16 @@ export default function CampusMap(props: Props) {
             <CircleMarker
               key={f.id}
               center={f.coords[0]}
-              radius={6}
+              radius={isControl ? 8 : 6}
               pathOptions={{ color: featureColor, fillColor: featureColor, fillOpacity: 1 }}
             >
               {popup}
+              {isControl && (
+                <Tooltip permanent direction="top" offset={[0, -10]} className="control-point-label">
+                  <span className="font-semibold">{f.name}</span>
+                  {f.controlOrder === 2 && <div className="text-xs">Second-order control point</div>}
+                </Tooltip>
+              )}
             </CircleMarker>
           );
         }

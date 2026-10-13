@@ -19,6 +19,7 @@ import {
 import { cellDegrees } from "@/lib/grid-builder";
 import type { DrawnFeature } from "@/components/CampusMap";
 import { validFeatureColor } from "@/lib/feature-colors";
+import { controlPointOrder } from "@/lib/control-point-display";
 
 export interface PublishedCampus {
   id: string;
@@ -216,6 +217,7 @@ export function usePublishedCampus(): PublishedData {
               name: row.name,
               category: row.category,
               color: validFeatureColor(row.color) ? row.color : null,
+              controlOrder: controlPointOrder(row.geojson),
               coords: parsed.coords,
             } as DrawnFeature;
           })
@@ -228,16 +230,16 @@ export function usePublishedCampus(): PublishedData {
     };
   }, [campus, tick]);
 
-  const hasPublished = Boolean(campus && grids);
+  const published = campus && grids && buildings ? { campus, grids, buildings } : null;
 
   return {
     campus,
     campuses,
-    center: hasPublished ? [campus!.centerLat, campus!.centerLng] : CAMPUS_CENTER,
-    grids: hasPublished ? grids! : DEMO_GRIDS,
-    buildings: hasPublished ? buildings! : DEMO_BUILDINGS,
-    rooms: hasPublished ? rooms : [],
-    features: hasPublished ? features : [],
+    center: published ? [published.campus.centerLat, published.campus.centerLng] : CAMPUS_CENTER,
+    grids: published?.grids ?? DEMO_GRIDS,
+    buildings: published?.buildings ?? DEMO_BUILDINGS,
+    rooms: published ? rooms : [],
+    features: published ? features : [],
     loading,
     select: (id: string) => setCampus(campuses.find((c) => c.id === id) ?? campus),
   };

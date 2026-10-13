@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { geocodeBuildingPatch, geocodeFeaturePatch } from "@/lib/auto-geocode";
+import { prioritizePublishedCampuses } from "@/lib/campus-selection";
 
 const ORG_KEY = "orgId";
 
@@ -237,8 +238,9 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   // ---------- campuses ----------
   if (rawPath === "/campus" && method === "GET") {
     const orgId = await resolveOrgId();
-    return (unwrap(await supabase.from("campuses").select("*").eq("orgId", orgId).order("name")) ??
-      []) as T;
+    return prioritizePublishedCampuses(
+      unwrap(await supabase.from("campuses").select("*").eq("orgId", orgId).order("name")) ?? [],
+    ) as T;
   }
   if (rawPath === "/campus" && method === "POST") {
     const orgId = await resolveOrgId();
