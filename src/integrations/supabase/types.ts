@@ -237,6 +237,84 @@ export type Database = {
           },
         ]
       }
+      grid_jobs: {
+        Row: {
+          attempts: number
+          campusId: string
+          createdAt: string
+          cursor: number
+          done: number
+          error: string | null
+          finishedAt: string | null
+          id: string
+          inserted: number
+          kind: string
+          orgId: string
+          params: Json
+          phase: string
+          renumbered: number
+          status: string
+          total: number
+          updatedAt: string
+          userId: string | null
+        }
+        Insert: {
+          attempts?: number
+          campusId: string
+          createdAt?: string
+          cursor?: number
+          done?: number
+          error?: string | null
+          finishedAt?: string | null
+          id?: string
+          inserted?: number
+          kind?: string
+          orgId: string
+          params: Json
+          phase?: string
+          renumbered?: number
+          status?: string
+          total?: number
+          updatedAt?: string
+          userId?: string | null
+        }
+        Update: {
+          attempts?: number
+          campusId?: string
+          createdAt?: string
+          cursor?: number
+          done?: number
+          error?: string | null
+          finishedAt?: string | null
+          id?: string
+          inserted?: number
+          kind?: string
+          orgId?: string
+          params?: Json
+          phase?: string
+          renumbered?: number
+          status?: string
+          total?: number
+          updatedAt?: string
+          userId?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grid_jobs_campusId_fkey"
+            columns: ["campusId"]
+            isOneToOne: false
+            referencedRelation: "campuses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grid_jobs_orgId_fkey"
+            columns: ["orgId"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       grids: {
         Row: {
           campusId: string
@@ -569,6 +647,16 @@ export type Database = {
         }
         Returns: Json
       }
+      cancel_grid_job: { Args: { p_job_id: string }; Returns: undefined }
+      enqueue_grid_extension: {
+        Args: {
+          p_campus: Json
+          p_campus_id: string
+          p_south: number
+          p_west: number
+        }
+        Returns: string
+      }
       extend_campus_grid: {
         Args: {
           p_campus: Json
@@ -578,6 +666,7 @@ export type Database = {
         }
         Returns: Json
       }
+      retry_grid_job: { Args: { p_job_id: string }; Returns: undefined }
     }
     Enums: {
       org_role: "VIEWER" | "EDITOR" | "ADMIN" | "OWNER"
