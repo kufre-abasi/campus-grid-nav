@@ -19,6 +19,7 @@ import {
   type ExistingCell,
 } from "@/lib/grid-builder";
 import { backfillCampus, clearSpecCache } from "@/lib/auto-geocode";
+import { GridJobsPanel } from "@/components/admin/GridJobsPanel";
 
 const GridAreaPicker = lazy(() => import("@/components/GridAreaPicker"));
 
@@ -112,6 +113,7 @@ function CampusesPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [jobsKey, setJobsKey] = useState(0);
 
   /** null = create mode; otherwise we are extending an existing campus grid. */
   const [editing, setEditing] = useState<Campus | null>(null);
@@ -264,7 +266,7 @@ function CampusesPage() {
           throw new Error(
             `This change would move the grid off its control points (${drift.slice(0, 3).join(", ")}). Only add whole cells on the edges.`,
           );
-        const { data, error } = await supabase.rpc("extend_campus_grid", {
+        const { error } = await supabase.rpc("enqueue_grid_extension", {
           p_campus_id: editing.id,
           p_south: edges.south,
           p_west: edges.west,
@@ -279,13 +281,9 @@ function CampusesPage() {
           },
         });
         if (error) throw new Error(error.message);
-        const r = (data ?? {}) as { inserted?: number; renumbered?: number };
-        setMsg(`Grid updated: ${r.inserted ?? 0} added, ${r.renumbered ?? 0} renumbered, 0 removed.`);
+        setMsg("Grid update started in the background. Track its progress below.");
         setConfirming(false);
-        clearSpecCache(editing.id);
-        await backfillCampus(editing.id);
-        setEditing({ ...editing, centerLat: spec.centerLat, centerLng: spec.centerLng, gridRows: spec.rows, gridCols: spec.cols });
-        await load();
+        setJobsKey((k) => k + 1);
         return;
       }
       // Re-plan against the live database rows so stale data can't cause code clashes.
@@ -498,6 +496,14 @@ function CampusesPage() {
 
       {err && <p className="text-sm text-destructive">{err}</p>}
       {msg && <p className="text-sm text-primary">{msg}</p>}
+      <GridJobsPanel
+        campusNames={Object.fromEntries(campuses.map((c) => [c.id, c.name]))}
+        refreshKey={jobsKey}
+        onCompleted={() => {
+          setEditing(null);
+          load();
+        }}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,340px)_1fr]">
         <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">

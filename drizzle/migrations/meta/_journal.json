@@ -78,6 +78,20 @@
       "when": 1791926481567,
       "tag": "0010_extend_grid_definer",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1791927184912,
+      "tag": "0011_grid_background_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1791927380331,
+      "tag": "0012_grid_jobs_procedure_commit",
+      "breakpoints": true
     }
   ]
 }
