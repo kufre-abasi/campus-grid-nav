@@ -62,7 +62,7 @@ interface FeatureRow {
   type: "POINT" | "LINE" | "POLYGON";
   category: string;
   color?: string | null;
-  geojson: { type: string; coordinates: any };
+  geojson: { type: string; coordinates?: any; geometry?: { type: string; coordinates: any } };
 }
 interface BuildingRow {
   id: string;
@@ -86,12 +86,13 @@ function toGeoJSON(mode: Exclude<DrawMode, "none">, coords: [number, number][]) 
 }
 
 function fromGeoJSON(gj: FeatureRow["geojson"]): [number, number][] {
-  if (!gj?.coordinates) return [];
-  if (gj.type === "Point") return [[gj.coordinates[1], gj.coordinates[0]]];
-  if (gj.type === "LineString")
-    return (gj.coordinates as [number, number][]).map(([x, y]) => [y, x]);
-  if (gj.type === "Polygon")
-    return (gj.coordinates[0] as [number, number][]).map(([x, y]) => [y, x]);
+  const geometry = gj?.type === "Feature" ? gj.geometry : gj;
+  if (!geometry?.coordinates) return [];
+  if (geometry.type === "Point") return [[geometry.coordinates[1], geometry.coordinates[0]]];
+  if (geometry.type === "LineString")
+    return (geometry.coordinates as [number, number][]).map(([x, y]) => [y, x]);
+  if (geometry.type === "Polygon")
+    return (geometry.coordinates[0] as [number, number][]).map(([x, y]) => [y, x]);
   return [];
 }
 
