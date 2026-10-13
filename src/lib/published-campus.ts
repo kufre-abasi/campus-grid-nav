@@ -16,7 +16,7 @@ import {
   type Building,
   type Grid,
 } from "@/lib/campus-data";
-import { cellDegrees } from "@/lib/grid-builder";
+import { buildGridCells, deriveAreaCode, geocodeAt } from "@/lib/grid-builder";
 import type { DrawnFeature } from "@/components/CampusMap";
 import { validFeatureColor } from "@/lib/feature-colors";
 import { controlPointOrder } from "@/lib/control-point-display";
