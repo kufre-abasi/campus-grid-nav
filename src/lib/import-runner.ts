@@ -434,7 +434,7 @@ export async function runMappedImport({
       const r = rows[i];
       const line = hr + 2 + i;
       try {
-        if (kind === "GRIDS") {
+        if ((kind as ImportKind) === "GRIDS") {
           const geocode = str(pick(r, "geocode"));
           if (!geocode) throw new Error("Cell code is required");
           const c = coordOf(r);
