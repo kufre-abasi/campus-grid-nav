@@ -234,6 +234,31 @@ function CampusesPage() {
       // Re-plan against the live database rows so stale data can't cause code clashes.
       const fresh = await api<ExistingCell[]>(`/grids?campusId=${encodeURIComponent(editing.id)}`);
       const plan = planGridExtension(fresh, spec);
+      // Surveyed control points anchor the grid: refuse any change that would move their cells.
+      const { data: controls } = await supabase
+        .from("features")
+        .select("name, geojson")
+        .eq("campusId", editing.id)
+        .eq("category", "control");
+      const points = (controls ?? []).flatMap((f: any) => {
+        const c = f.geojson?.geometry?.coordinates;
+        return f.geojson?.geometry?.type === "Point" && Array.isArray(c)
+          ? [{ name: f.name as string, lat: Number(c[1]), lng: Number(c[0]) }]
+          : [];
+      });
+      const before: GridSpec = {
+        ...spec,
+        centerLat: editing.centerLat,
+        centerLng: editing.centerLng,
+        rows: editing.gridRows ?? spec.rows,
+        cols: editing.gridCols ?? spec.cols,
+        sizeM: editing.gridSizeM ?? spec.sizeM,
+      };
+      const drift = controlPointDrift(before, spec, points);
+      if (drift.length)
+        throw new Error(
+          `This change would move the grid off its control points (${drift.slice(0, 3).join(", ")}${drift.length > 3 ? "…" : ""}). Only add whole cells on the edges.`,
+        );
       const { data: result, error } = await supabase.rpc("apply_grid_extension", {
         p_campus_id: editing.id,
         p_orphan_ids: plan.orphans.map((cell) => cell.id),
