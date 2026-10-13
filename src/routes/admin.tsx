@@ -17,7 +17,7 @@ interface OrgMembership {
   org: { id: string; name: string; slug: string };
 }
 
-export const Route = createFileRoute("/admin")({
+export const Route = createFileRoute("/admin")({ staticData: { sitemap: "exclude-subtree" },
   ssr: false,
   beforeLoad: async () => {
     const { supabase } = await import("@/integrations/supabase/client");

@@ -71,7 +71,7 @@ import { type BasemapId } from "@/lib/basemaps";
 
 const CampusMap = lazy(() => import("@/components/CampusMap"));
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/")({ staticData: { sitemap: true },
   validateSearch: (s: Record<string, unknown>): { office?: string } =>
     typeof s.office === "string" ? { office: s.office } : {},
   head: () => ({

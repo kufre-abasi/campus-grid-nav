@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
-export const Route = createFileRoute("/admin/members")({ component: Members });
+export const Route = createFileRoute("/admin/members")({ staticData: { sitemap: false }, component: Members });
 
 type OrgRole = "VIEWER" | "EDITOR" | "ADMIN" | "OWNER";
 interface Member {

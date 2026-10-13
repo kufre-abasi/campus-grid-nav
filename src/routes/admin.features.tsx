@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Eye, Trash2, X } from "lucide-react";
 
-export const Route = createFileRoute("/admin/features")({ component: FeaturesPanel });
+export const Route = createFileRoute("/admin/features")({ staticData: { sitemap: false }, component: FeaturesPanel });
 
 interface Campus {
   id: string;

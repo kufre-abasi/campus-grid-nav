@@ -23,7 +23,7 @@ import { GridJobsPanel } from "@/components/admin/GridJobsPanel";
 
 const GridAreaPicker = lazy(() => import("@/components/GridAreaPicker"));
 
-export const Route = createFileRoute("/admin/campuses")({
+export const Route = createFileRoute("/admin/campuses")({ staticData: { sitemap: false },
   ssr: false,
   head: () => ({
     meta: [

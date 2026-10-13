@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { Pencil, Save, Trash2, X, Plus, CheckSquare, Square } from "lucide-react";
 
-export const Route = createFileRoute("/admin/buildings")({ component: BuildingsPanel });
+export const Route = createFileRoute("/admin/buildings")({ staticData: { sitemap: false }, component: BuildingsPanel });
 
 interface Campus {
   id: string;

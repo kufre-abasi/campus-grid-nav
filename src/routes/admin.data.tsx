@@ -9,7 +9,7 @@ const search = z.object({
   tab: z.enum(["buildings", "offices", "features", "import"]).default("buildings"),
 });
 
-export const Route = createFileRoute("/admin/data")({
+export const Route = createFileRoute("/admin/data")({ staticData: { sitemap: false },
   validateSearch: search,
   head: () => ({
     meta: [
