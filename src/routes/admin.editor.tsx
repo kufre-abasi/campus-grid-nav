@@ -10,6 +10,7 @@ import type { DrawMode, DrawnFeature } from "@/components/CampusMap";
 import { type BasemapId } from "@/lib/basemaps";
 import BasemapPicker from "@/components/BasemapPicker";
 import { DEFAULT_FEATURE_COLOR, validFeatureColor } from "@/lib/feature-colors";
+import { controlPointOrder } from "@/lib/control-point-display";
 import { Button } from "@/components/ui/button";
 import { Grid3x3, Loader2, MapPin, Route as RouteIcon, Shapes, Trash2, Undo2, X } from "lucide-react";
 
@@ -23,6 +24,10 @@ export const Route = createFileRoute("/admin/editor")({
         name: "description",
         content: "Draw and manage points, lines, polygons and buildings on the campus map.",
       },
+      { property: "og:title", content: "Map editor · Admin · GeoGrid" },
+      { property: "og:description", content: "Manage campus buildings, named control points and map features." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: EditorPage,
@@ -364,6 +369,7 @@ function EditorPage() {
     name: f.name,
     category: f.category,
     color: f.color,
+    controlOrder: controlPointOrder(f.geojson),
     coords: fromGeoJSON(f.geojson),
   }));
 
