@@ -13,6 +13,7 @@ import {
   downloadText,
   deriveAreaCode,
   normalizeAreaCode,
+  controlPointDrift,
   type GridSpec,
   type ExistingCell,
 } from "@/lib/grid-builder";
