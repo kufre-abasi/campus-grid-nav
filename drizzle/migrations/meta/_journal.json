@@ -71,6 +71,13 @@
       "when": 1791926296601,
       "tag": "0009_fast_grid_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791926481567,
+      "tag": "0010_extend_grid_definer",
+      "breakpoints": true
     }
   ]
 }
