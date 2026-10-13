@@ -63,7 +63,7 @@ const DEFAULT_SPEC: GridSpec = {
   centerLng: 7.976847,
   rows: 10,
   cols: 10,
-  sizeM: 50,
+  sizeM: 5,
   code: "UNIUYO-MC",
 };
 
