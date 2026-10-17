@@ -73,7 +73,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      {
+        name: "viewport",
+        content: "width=device-width, initial-scale=1, viewport-fit=cover",
+      },
       { title: "Campus Navigator" },
       { name: "description", content: "Grid based geocoding and navigation" },
       { name: "author", content: "Lovable" },
@@ -125,6 +128,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 import { ThemeProvider } from "@/lib/theme";
 import { AdminProvider } from "@/lib/admin";
+import { Toaster } from "@/components/ui/sonner";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -134,6 +138,7 @@ function RootComponent() {
       <ThemeProvider>
         <AdminProvider>
           <Outlet />
+          <Toaster position="top-center" />
         </AdminProvider>
       </ThemeProvider>
     </QueryClientProvider>

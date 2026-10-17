@@ -1,37 +1,80 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 type Theme = "light" | "dark";
-const ThemeCtx = createContext<{ theme: Theme; toggle: () => void }>({
+
+interface ThemeContextType {
+  theme: Theme;
+  toggle: () => void;
+  setTheme: (t: Theme) => void;
+}
+
+const ThemeCtx = createContext<ThemeContextType>({
   theme: "dark",
   toggle: () => {},
+  setTheme: () => {},
 });
 
+function getSystemTheme(): Theme {
+  if (typeof window === "undefined") return "dark";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setThemeState] = useState<Theme>("dark");
 
   useEffect(() => {
-    const stored = (typeof window !== "undefined" &&
-      localStorage.getItem("geogrid:theme")) as Theme | null;
-    const initial: Theme = stored ?? "dark";
-    setTheme(initial);
+    if (typeof window === "undefined") return;
+    const stored = localStorage.getItem("geogrid:theme") as Theme | null;
+    if (stored === "light" || stored === "dark") {
+      setThemeState(stored);
+    } else {
+      setThemeState(getSystemTheme());
+    }
+
+    // Dynamic system preference sync
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemChange = (e: MediaQueryListEvent) => {
+      const currentStored = localStorage.getItem("geogrid:theme");
+      // If user hasn't stored a manual preference, follow system changes
+      if (!currentStored) {
+        setThemeState(e.matches ? "dark" : "light");
+      }
+    };
+    media.addEventListener("change", onSystemChange);
+    return () => media.removeEventListener("change", onSystemChange);
   }, []);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    document.documentElement.classList.toggle("light", theme === "light");
-    try {
-      localStorage.setItem("geogrid:theme", theme);
-    } catch {}
+    const root = document.documentElement;
+    root.classList.remove("light", "dark");
+    root.classList.add(theme);
+    root.style.colorScheme = theme;
   }, [theme]);
 
+  const toggle = () => {
+    setThemeState((prev) => {
+      const next: Theme = prev === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem("geogrid:theme", next);
+      } catch {}
+      return next;
+    });
+  };
+
+  const setTheme = (t: Theme) => {
+    setThemeState(t);
+    try {
+      localStorage.setItem("geogrid:theme", t);
+    } catch {}
+  };
+
   return (
-    <ThemeCtx.Provider
-      value={{ theme, toggle: () => setTheme((t) => (t === "dark" ? "light" : "dark")) }}
-    >
+    <ThemeCtx.Provider value={{ theme, toggle, setTheme }}>
       {children}
     </ThemeCtx.Provider>
   );
 }
 
 export const useTheme = () => useContext(ThemeCtx);
+
