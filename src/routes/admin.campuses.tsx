@@ -20,6 +20,16 @@ import {
 } from "@/lib/grid-builder";
 import { backfillCampus, clearSpecCache } from "@/lib/auto-geocode";
 import { GridJobsPanel } from "@/components/admin/GridJobsPanel";
+import {
+  Download,
+  Eye,
+  EyeOff,
+  FileCode,
+  GraduationCap,
+  Layers,
+  MapPin,
+  Sparkles,
+} from "lucide-react";
 
 const GridAreaPicker = lazy(() => import("@/components/GridAreaPicker"));
 
@@ -757,84 +767,144 @@ function CampusesPage() {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 text-left">Campus</th>
-              <th className="px-3 py-2 text-left">Address</th>
-              <th className="px-3 py-2 text-right">Centroid</th>
-              <th className="px-3 py-2 text-right">Grid</th>
-              <th className="px-3 py-2 text-left">Status</th>
-              <th className="px-3 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {campuses.map((c) => (
-              <tr key={c.id} className="border-t border-border align-top">
-                <td className="px-3 py-2">{c.name}</td>
-                <td className="px-3 py-2 text-muted-foreground">{c.address ?? "—"}</td>
-                <td className="px-3 py-2 text-right font-mono text-xs">
-                  {c.centerLat.toFixed(6)}, {c.centerLng.toFixed(6)}
-                </td>
-                <td className="px-3 py-2 text-right">
-                  {c.gridRows ?? 10}×{c.gridCols ?? 10} @ {c.gridSizeM ?? 50}m
-                </td>
-                <td className="px-3 py-2">
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] ${c.published ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
-                  >
-                    {c.published ? "Published" : "Draft"}
-                  </span>
-                  <div className="mt-1 text-[10px] text-muted-foreground">
-                    v{c.version ?? 1}
-                    {c.publishedAt ? ` · live ${new Date(c.publishedAt).toLocaleDateString()}` : ""}
-                  </div>
-                </td>
-
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap justify-end gap-2 text-xs">
-                    <button onClick={() => startEdit(c)} className="text-primary hover:underline">
-                      Extend grid
-                    </button>
-                    <button
-                      onClick={() => togglePublish(c)}
-                      className="text-primary hover:underline"
-                    >
-                      {c.published ? "Unpublish" : "Publish"}
-                    </button>
-                    <button
-                      onClick={() => autoGeocode(c)}
-                      className="text-primary hover:underline"
-                      title="Re-assign every building and feature to its grid cell"
-                    >
-                      Auto-assign cells
-                    </button>
-                    <button
-                      onClick={() => exportCampusCells(c, "csv")}
-                      className="text-primary hover:underline"
-                    >
-                      CSV
-                    </button>
-                    <button
-                      onClick={() => exportCampusCells(c, "geojson")}
-                      className="text-primary hover:underline"
-                    >
-                      GeoJSON
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {campuses.length === 0 && (
+      <div className="overflow-hidden rounded-xl border border-border/50 bg-card shadow-2xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/40 text-muted-foreground border-b border-border/40">
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
-                  No campuses yet.
-                </td>
+                <th className="px-4 py-3 text-left font-semibold">Campus & Code</th>
+                <th className="px-4 py-3 text-left font-semibold">Base Address</th>
+                <th className="px-4 py-3 text-right font-semibold">Centroid Coordinate</th>
+                <th className="px-4 py-3 text-right font-semibold">Grid Geometry</th>
+                <th className="px-4 py-3 text-left font-semibold">Status</th>
+                <th className="px-4 py-3 text-right font-semibold">Actions</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-border/40">
+              {campuses.map((c) => (
+                <tr key={c.id} className="hover:bg-muted/20 transition-colors align-top">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+                        <GraduationCap className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-foreground text-xs">{c.name}</div>
+                        <div className="font-mono text-[10px] text-muted-foreground mt-0.5">
+                          {c.code ?? "NO-CODE"}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td className="px-4 py-3 text-muted-foreground max-w-[200px] truncate">
+                    {c.address ? (
+                      <span title={c.address}>{c.address}</span>
+                    ) : (
+                      <span className="opacity-40">—</span>
+                    )}
+                  </td>
+
+                  <td className="px-4 py-3 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                    {c.centerLat.toFixed(6)}, {c.centerLng.toFixed(6)}
+                  </td>
+
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <span className="font-mono font-medium text-[11px] bg-secondary/80 px-2 py-0.5 rounded border border-border/40">
+                      {c.gridRows ?? 10}×{c.gridCols ?? 10} @ {c.gridSizeM ?? 5}m
+                    </span>
+                  </td>
+
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+                        c.published
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${c.published ? "bg-emerald-500" : "bg-amber-500"}`}
+                      />
+                      <span>{c.published ? "Published" : "Draft"}</span>
+                    </span>
+                    <div className="mt-1 text-[10px] text-muted-foreground">
+                      v{c.version ?? 1}
+                      {c.publishedAt ? ` · live ${new Date(c.publishedAt).toLocaleDateString()}` : ""}
+                    </div>
+                  </td>
+
+                  <td className="px-4 py-3 text-right">
+                    <div className="flex flex-wrap justify-end gap-1.5 text-xs">
+                      <button
+                        onClick={() => startEdit(c)}
+                        className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors shadow-2xs"
+                      >
+                        <Layers className="h-3 w-3 text-primary" />
+                        <span>Extend</span>
+                      </button>
+                      <button
+                        onClick={() => togglePublish(c)}
+                        className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors shadow-2xs"
+                      >
+                        {c.published ? (
+                          <>
+                            <EyeOff className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                            <span>Unpublish</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                            <span>Publish</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        onClick={() => autoGeocode(c)}
+                        className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors shadow-2xs"
+                        title="Re-assign every building and feature to its coordinate grid cell"
+                      >
+                        <Sparkles className="h-3 w-3 text-primary" />
+                        <span>Geocode</span>
+                      </button>
+                      <button
+                        onClick={() => exportCampusCells(c, "csv")}
+                        className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-2xs"
+                        title="Export CSV"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>CSV</span>
+                      </button>
+                      <button
+                        onClick={() => exportCampusCells(c, "geojson")}
+                        className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shadow-2xs"
+                        title="Export GeoJSON"
+                      >
+                        <FileCode className="h-3 w-3" />
+                        <span>GeoJSON</span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+
+              {campuses.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <GraduationCap className="h-8 w-8 text-muted-foreground/40" />
+                      <p className="font-semibold text-sm text-foreground">No campuses seeded yet</p>
+                      <p className="text-xs max-w-sm">
+                        Use the interactive form on the left to set campus center coordinates and seed
+                        your initial grid.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   );

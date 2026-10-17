@@ -4,12 +4,14 @@ import { BuildingsPanel } from "./admin.buildings";
 import { FeaturesPanel } from "./admin.features";
 import RoomsPanel from "@/components/admin/RoomsPanel";
 import ImportPanel from "@/components/admin/ImportPanel";
+import { Building2, Database, DoorOpen, MapPin, UploadCloud } from "lucide-react";
 
 const search = z.object({
   tab: z.enum(["buildings", "offices", "features", "import"]).default("buildings"),
 });
 
-export const Route = createFileRoute("/admin/data")({ staticData: { sitemap: false },
+export const Route = createFileRoute("/admin/data")({
+  staticData: { sitemap: false },
   validateSearch: search,
   head: () => ({
     meta: [
@@ -32,10 +34,10 @@ export const Route = createFileRoute("/admin/data")({ staticData: { sitemap: fal
 });
 
 const TABS = [
-  { id: "buildings", label: "Buildings" },
-  { id: "offices", label: "Offices" },
-  { id: "features", label: "Features" },
-  { id: "import", label: "Bulk upload" },
+  { id: "buildings", label: "Buildings", icon: Building2 },
+  { id: "offices", label: "Offices & Rooms", icon: DoorOpen },
+  { id: "features", label: "Map Features", icon: MapPin },
+  { id: "import", label: "Bulk Upload", icon: UploadCloud },
 ] as const;
 
 function DataPage() {
@@ -43,35 +45,51 @@ function DataPage() {
   const nav = useNavigate({ from: "/admin/data" });
 
   return (
-    <section className="space-y-5">
-      <div>
-        <h2 className="text-xl font-semibold">Campus data</h2>
-        <p className="text-sm text-muted-foreground">
-          Buildings, the offices inside them, map features and spreadsheet uploads — each tied to a
-          campus. Grid cells are filled in automatically from the coordinates.
-        </p>
+    <section className="space-y-6">
+      {/* Header bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
+            <span>Campus Data & Geocoded Assets</span>
+            <span className="rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs font-semibold">
+              Live Assets
+            </span>
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Manage buildings, internal rooms, infrastructure points, and bulk spreadsheet ingestion
+          </p>
+        </div>
       </div>
 
-      <div className="flex gap-1 border-b border-border">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => nav({ search: { tab: t.id } })}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${
-              tab === t.id
-                ? "border-primary font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Segmented Sub-tab Navigation */}
+      <div className="flex items-center gap-1 rounded-xl border border-border/60 bg-card p-1 shadow-2xs max-w-fit overflow-x-auto">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const isActive = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => nav({ search: { tab: t.id } })}
+              className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                isActive
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {tab === "buildings" && <BuildingsPanel />}
-      {tab === "offices" && <RoomsPanel />}
-      {tab === "features" && <FeaturesPanel />}
-      {tab === "import" && <ImportPanel />}
+      {/* Tab Panels */}
+      <div className="rounded-xl border border-border/50 bg-card p-4 sm:p-6 shadow-2xs">
+        {tab === "buildings" && <BuildingsPanel />}
+        {tab === "offices" && <RoomsPanel />}
+        {tab === "features" && <FeaturesPanel />}
+        {tab === "import" && <ImportPanel />}
+      </div>
     </section>
   );
 }

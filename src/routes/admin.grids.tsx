@@ -5,6 +5,21 @@ import { backfillCampus, populateCellLabels } from "@/lib/auto-geocode";
 import { rowLabel, downloadText, buildGridCells, deriveAreaCode } from "@/lib/grid-builder";
 import { supabase } from "@/integrations/supabase/client";
 import * as XLSX from "xlsx";
+import {
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  Grid3x3,
+  History,
+  MapPin,
+  Pencil,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 
 export const Route = createFileRoute("/admin/grids")({ staticData: { sitemap: false }, component: GridsPage });
 
@@ -391,159 +406,256 @@ function GridsPage() {
   }
 
   return (
-    <section className="space-y-4">
-      <div className="flex items-end justify-between gap-3 flex-wrap">
+    <section className="space-y-5">
+      {/* Header bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">Grids</h2>
-          <p className="text-sm text-muted-foreground">Edit cells and browse version history.</p>
+          <h2 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
+            <span>Coordinate Grids & Geocodes</span>
+            <span className="rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs font-semibold">
+              {grids.length.toLocaleString()} cells
+            </span>
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Inspect deterministic 5m metric cells, spatial labels, occupant relations, and version history
+          </p>
         </div>
-        <div className="flex items-end gap-3">
-          <label className="text-sm">
-            <span className="mr-2 text-muted-foreground">Campus</span>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-2.5 py-1 text-xs shadow-2xs">
+            <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <select
               value={campusId}
               onChange={(e) => setCampusId(e.target.value)}
-              className="rounded-md border border-border bg-background px-2 py-1.5"
+              className="bg-transparent font-medium text-foreground focus:outline-none cursor-pointer"
             >
               {campuses.length === 0 && <option value="">No campuses</option>}
               {campuses.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={c.id} className="bg-card text-foreground">
                   {c.name}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
+
           <button
             onClick={refreshCells}
             disabled={busy || !campusId}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 transition-all disabled:opacity-50"
           >
-            {busy ? "Working…" : "Refresh cells & names"}
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
+            <span>{busy ? "Syncing…" : "Sync Cells"}</span>
           </button>
+
           <button
             onClick={exportJson}
             disabled={!grids.length || loading}
-            className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60"
+            className="inline-flex items-center gap-1 rounded-lg border border-border/60 bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted/70 transition-all shadow-2xs disabled:opacity-50"
           >
-            Export JSON
+            <Download className="h-3.5 w-3.5 text-muted-foreground" />
+            <span>JSON</span>
           </button>
+
           <button
             onClick={exportXlsx}
             disabled={!grids.length || loading}
-            className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60"
+            className="inline-flex items-center gap-1 rounded-lg border border-border/60 bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted/70 transition-all shadow-2xs disabled:opacity-50"
           >
-            Export Excel
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>Excel</span>
           </button>
         </div>
       </div>
-      {note && <p className="text-sm text-emerald-600 dark:text-emerald-400">{note}</p>}
-      {err && <p className="text-sm text-destructive">{err}</p>}
 
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search code or name, e.g. UNIUYO-MC-KB267"
-          className="w-72 rounded-md border border-border bg-background px-2 py-1.5"
-        />
-        <label className="inline-flex items-center gap-2">
-          <input type="checkbox" checked={onlyFilled} onChange={(e) => setOnlyFilled(e.target.checked)} />
-          Only cells with contents
-        </label>
-        <span className="text-muted-foreground">
-          {loading
-            ? "Loading cells…"
-            : `${visible.length.toLocaleString()} of ${grids.length.toLocaleString()} cells`}
-        </span>
-        <span className="ml-auto inline-flex items-center gap-2">
+      {note && (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300">
+          <span>{note}</span>
+        </div>
+      )}
+      {err && (
+        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <span>{err}</span>
+        </div>
+      )}
+
+      {/* Filter and pagination control card */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3 shadow-2xs text-xs">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search geocode or label…"
+              className="w-64 rounded-lg border border-border bg-background pl-9 pr-3 py-1.5 text-xs placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+          </div>
+
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-border/50 bg-background/50 px-2.5 py-1.5 text-xs font-medium text-foreground cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={onlyFilled}
+              onChange={(e) => setOnlyFilled(e.target.checked)}
+              className="rounded accent-primary"
+            />
+            <span>Occupied cells only</span>
+          </label>
+
+          <span className="text-muted-foreground text-[11px]">
+            {loading
+              ? "Loading cells…"
+              : `${visible.length.toLocaleString()} of ${grids.length.toLocaleString()} cells`}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 self-end sm:self-auto">
           <button
             disabled={page === 0}
             onClick={() => setPage((p) => p - 1)}
-            className="rounded-md border border-border px-2 py-1 disabled:opacity-50"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-40 transition-colors"
           >
-            Prev
+            <ChevronLeft className="h-3 w-3" />
+            <span>Prev</span>
           </button>
-          Page {page + 1} / {pages}
+          <span className="font-mono text-[11px] text-muted-foreground px-1">
+            {page + 1} / {pages}
+          </span>
           <button
             disabled={page >= pages - 1}
             onClick={() => setPage((p) => p + 1)}
-            className="rounded-md border border-border px-2 py-1 disabled:opacity-50"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-40 transition-colors"
           >
-            Next
+            <span>Next</span>
+            <ChevronRight className="h-3 w-3" />
           </button>
-        </span>
+        </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 text-left">Geocode</th>
-              <th className="px-3 py-2 text-right">Row/Col</th>
-              <th className="px-3 py-2 text-right">Center</th>
-              <th className="px-3 py-2 text-left">What's in it</th>
-              <th className="px-3 py-2 text-right">Buildings</th>
-              <th className="px-3 py-2 text-right">Offices</th>
-              <th className="px-3 py-2 text-right">Features</th>
-              <th className="px-3 py-2 text-right">v</th>
-              <th className="px-3 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.map((g) => (
-              <tr
-                key={g.geocode}
-                onClick={() => setSelected(g)}
-                className="cursor-pointer border-t border-border hover:bg-muted/50"
-                title="Click for cell details"
-              >
-                <td className="px-3 py-2 font-mono">{g.geocode}</td>
-                <td className="px-3 py-2 text-right">
-                  {rowLabel(g.row)}/{String(g.col + 1).padStart(2, "0")}
-                </td>
-                <td className="px-3 py-2 text-right font-mono text-xs">
-                  {g.centerLat.toFixed(5)}, {g.centerLng.toFixed(5)}
-                </td>
-                <td className="max-w-[260px] px-3 py-2">{g.label ?? "—"}</td>
-                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.b ?? 0}</td>
-                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.r ?? 0}</td>
-                <td className="px-3 py-2 text-right">{counts.get(g.geocode)?.f ?? 0}</td>
-                <td className="px-3 py-2 text-right">{g.version}</td>
-                <td className="px-3 py-2 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    onClick={() => setEditing(g)}
-                    className="text-xs text-primary hover:underline"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => cellId(g).then(openHistory).catch((e) => setErr(e.message))}
-                    className="text-xs text-muted-foreground hover:underline"
-                  >
-                    History
-                  </button>
-                  <button
-                    onClick={() => cellId(g).then(remove).catch((e) => setErr(e.message))}
-                    className="text-xs text-destructive hover:underline"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {pageRows.length === 0 && !loading && (
+      {/* Grid cells table */}
+      <div className="overflow-hidden rounded-xl border border-border/50 bg-card shadow-2xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/40 text-muted-foreground border-b border-border/40">
               <tr>
-                <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground">
-                  {!campusId
-                    ? "Choose a campus."
-                    : grids.length
-                      ? "No cells match. Untick \"Only cells with contents\" to see every cell."
-                      : "No cells yet — upload data or refresh cells."}
-                </td>
+                <th className="px-4 py-3 text-left font-semibold">Geocode</th>
+                <th className="px-4 py-3 text-left font-semibold">Grid Index</th>
+                <th className="px-4 py-3 text-left font-semibold">Center Coordinate</th>
+                <th className="px-4 py-3 text-left font-semibold">Label & Contents</th>
+                <th className="px-4 py-3 text-center font-semibold">Buildings</th>
+                <th className="px-4 py-3 text-center font-semibold">Offices</th>
+                <th className="px-4 py-3 text-center font-semibold">Features</th>
+                <th className="px-4 py-3 text-center font-semibold">Ver</th>
+                <th className="px-4 py-3 text-right font-semibold">Actions</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-border/40">
+              {pageRows.map((g) => {
+                const bCount = counts.get(g.geocode)?.b ?? 0;
+                const rCount = counts.get(g.geocode)?.r ?? 0;
+                const fCount = counts.get(g.geocode)?.f ?? 0;
+                return (
+                  <tr
+                    key={g.geocode}
+                    onClick={() => setSelected(g)}
+                    className="cursor-pointer hover:bg-muted/20 transition-colors"
+                    title="Click to view cell occupants & spatial details"
+                  >
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="font-mono font-semibold text-[11px] bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-md">
+                        {g.geocode}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                      {rowLabel(g.row)}/{String(g.col + 1).padStart(2, "0")}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                      {g.centerLat.toFixed(5)}, {g.centerLng.toFixed(5)}
+                    </td>
+                    <td className="max-w-[240px] px-4 py-3 truncate font-medium text-foreground">
+                      {g.label ?? <span className="text-muted-foreground/50">—</span>}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {bCount > 0 ? (
+                        <span className="inline-flex rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-1.5 py-0.2 text-[10px] font-semibold">
+                          {bCount}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/40 font-mono">0</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {rCount > 0 ? (
+                        <span className="inline-flex rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 px-1.5 py-0.2 text-[10px] font-semibold">
+                          {rCount}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/40 font-mono">0</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {fCount > 0 ? (
+                        <span className="inline-flex rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 px-1.5 py-0.2 text-[10px] font-semibold">
+                          {fCount}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/40 font-mono">0</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center font-mono text-[11px] text-muted-foreground">
+                      v{g.version}
+                    </td>
+                    <td
+                      className="px-4 py-3 text-right whitespace-nowrap space-x-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        onClick={() => setEditing(g)}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                        title="Edit cell label & notes"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        onClick={() => cellId(g).then(openHistory).catch((e) => setErr(e.message))}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
+                        title="View mutation history"
+                      >
+                        <History className="h-3 w-3" />
+                        <span>Log</span>
+                      </button>
+                      <button
+                        onClick={() => cellId(g).then(remove).catch((e) => setErr(e.message))}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors"
+                        title="Delete cell"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {pageRows.length === 0 && !loading && (
+                <tr>
+                  <td colSpan={9} className="px-4 py-12 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <Grid3x3 className="h-8 w-8 text-muted-foreground/40" />
+                      <p className="font-semibold text-sm text-foreground">No cells match criteria</p>
+                      <p className="text-xs max-w-sm">
+                        {!campusId
+                          ? "Select a campus to explore its coordinate grid matrix."
+                          : grids.length
+                            ? "Try unchecking 'Occupied cells only' or clearing your search query."
+                            : "No cells loaded yet. Click 'Sync Cells' to build the grid matrix."}
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {selected && (

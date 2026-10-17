@@ -374,65 +374,93 @@ function EditorPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">Map editor</h2>
-          <p className="text-sm text-muted-foreground">
-            Draw points, lines and polygons, or drop new buildings — all saved to your campus.
+          <h2 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
+            <span>Spatial Map Authoring</span>
+            <span className="rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs font-semibold">
+              Live Canvas
+            </span>
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Draw named control points, footpaths, building polygons, and align 5m metric geocoding grids
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-2.5 py-1.5 font-medium cursor-pointer shadow-2xs">
             <input
               type="checkbox"
               checked={showGrid}
               onChange={(e) => setShowGrid(e.target.checked)}
+              className="rounded accent-primary"
             />
-            Grid ({gridsForMap.length} cells)
+            <Grid3x3 className="h-3.5 w-3.5 text-primary" />
+            <span>Grid ({gridsForMap.length} cells)</span>
           </label>
+
           <BasemapPicker value={basemap} onChange={setBasemap} />
 
-          <label className="text-sm">
-            <span className="mr-2 text-muted-foreground">Campus</span>
+          <div className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-2.5 py-1.5 shadow-2xs">
+            <span className="text-muted-foreground font-medium">Campus:</span>
             <select
               value={campusId}
               onChange={(e) => setCampusId(e.target.value)}
-              className="rounded-md border border-border bg-background px-2 py-1.5"
+              className="bg-transparent font-semibold text-foreground focus:outline-none cursor-pointer"
             >
               {campuses.length === 0 && <option value="">No campuses yet</option>}
               {campuses.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={c.id} className="bg-card text-foreground">
                   {c.name}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         </div>
       </div>
 
-      {err && <p className="text-sm text-destructive">{err}</p>}
+      {err && (
+        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
+          <span>{err}</span>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         {/* Toolbox */}
-        <aside className="space-y-3 rounded-lg border border-border bg-card p-3">
-          <div className="flex gap-1 rounded-md bg-muted p-1 text-xs">
+        <aside className="space-y-3 rounded-xl border border-border/60 bg-card p-3.5 shadow-2xs">
+          <div className="flex gap-1 rounded-lg bg-muted/60 p-1 text-xs">
             <button
               onClick={() => setMode("feature")}
-              className={`flex-1 rounded px-2 py-1 ${mode === "feature" ? "bg-background shadow-sm" : "text-muted-foreground"}`}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-semibold transition-all ${
+                mode === "feature"
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <Shapes className="inline h-3.5 w-3.5" /> Feature
+              <Shapes className="h-3.5 w-3.5" />
+              <span>Feature</span>
             </button>
             <button
               onClick={() => setMode("building")}
-              className={`flex-1 rounded px-2 py-1 ${mode === "building" ? "bg-background shadow-sm" : "text-muted-foreground"}`}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-semibold transition-all ${
+                mode === "building"
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <MapPin className="inline h-3.5 w-3.5" /> Building
+              <MapPin className="h-3.5 w-3.5" />
+              <span>Building</span>
             </button>
             <button
               onClick={() => setMode("grid")}
-              className={`flex-1 rounded px-2 py-1 ${mode === "grid" ? "bg-background shadow-sm" : "text-muted-foreground"}`}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-semibold transition-all ${
+                mode === "grid"
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <Grid3x3 className="inline h-3.5 w-3.5" /> Grid
+              <Grid3x3 className="h-3.5 w-3.5" />
+              <span>Grid</span>
             </button>
           </div>
 
@@ -451,7 +479,7 @@ function EditorPage() {
                   ] as const
                 ).map(([label, key]) => (
                   <label key={key} className="flex flex-col text-xs">
-                    <span className="mb-1 text-muted-foreground">{label}</span>
+                    <span className="mb-1 text-muted-foreground font-medium">{label}</span>
                     <input
                       type="number"
                       min={1}
@@ -459,12 +487,12 @@ function EditorPage() {
                       onChange={(e) =>
                         setGridSpec({ ...gridSpec, [key]: Math.max(1, Number(e.target.value)) })
                       }
-                      className="rounded-md border border-border bg-background px-2 py-1"
+                      className="rounded-lg border border-border bg-background px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
                     />
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground font-mono">
                 {gridSpec.rows * gridSpec.cols} cells ·{" "}
                 {gridCoverage(gridSpec).widthM.toFixed(0)}m ×{" "}
                 {gridCoverage(gridSpec).heightM.toFixed(0)}m
@@ -472,7 +500,7 @@ function EditorPage() {
               <button
                 onClick={saveGridArea}
                 disabled={busy}
-                className="w-full rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60"
+                className="w-full rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 transition-all disabled:opacity-50"
               >
                 {busy ? "Saving…" : "Save grid area"}
               </button>
@@ -482,22 +510,36 @@ function EditorPage() {
             </div>
           )}
 
-
           {mode === "feature" && (
             <>
-              <div className="grid grid-cols-3 gap-2">
-                {(["point", "line", "polygon"] as const).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => {
-                      setDrawMode(m);
-                      setPending([]);
-                    }}
-                    className={`rounded-md border px-2 py-1.5 text-xs capitalize ${drawMode === m ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}
-                  >
-                    {m}
-                  </button>
-                ))}
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: "point", label: "Point", icon: MapPin },
+                    { id: "line", label: "Line", icon: RouteIcon },
+                    { id: "polygon", label: "Polygon", icon: Shapes },
+                  ] as const
+                ).map((m) => {
+                  const Icon = m.icon;
+                  const isActive = drawMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => {
+                        setDrawMode(m.id);
+                        setPending([]);
+                      }}
+                      className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-all ${
+                        isActive
+                          ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                          : "border-border/60 bg-background hover:bg-muted text-foreground"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{m.label}</span>
+                    </button>
+                  );
+                })}
               </div>
               <p className="text-[11px] text-muted-foreground">
                 {drawMode === "none"
@@ -510,9 +552,10 @@ function EditorPage() {
                   setCategory("Footpath");
                   setPending([]);
                 }}
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs hover:bg-muted"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors shadow-2xs"
               >
-                <RouteIcon className="inline h-3.5 w-3.5" /> Quick footpath
+                <RouteIcon className="h-3.5 w-3.5 text-primary" />
+                <span>Quick Footpath Mode</span>
               </button>
             </>
           )}
