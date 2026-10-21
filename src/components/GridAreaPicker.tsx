@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Rectangle, Marker, Polyline, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, TileLayer, Rectangle, Marker, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { cellDegrees, gridBounds, specFromBounds, type GridSpec } from "@/lib/grid-builder";
@@ -50,19 +50,53 @@ function ClickToPlace({ spec, onChange }: Props) {
   return null;
 }
 
+/**
+ * Viewport-adaptive cell lines on a canvas: draws every cell edge when zoomed
+ * in, and every Nth edge (≤ ~60 per axis) when zoomed out, so any grid size
+ * stays visible without creating thousands of layers.
+ */
+function AdaptiveGridLines({ spec, color }: { spec: GridSpec; color: string }) {
+  const map = useMap();
+  useEffect(() => {
+    const renderer = L.canvas({ padding: 0.2 });
+    const layer = L.layerGroup().addTo(map);
+    const { dLat, dLng } = cellDegrees(spec);
+    const [[S, W], [N, E]] = gridBounds(spec);
+    const TARGET = 60;
+    const draw = () => {
+      layer.clearLayers();
+      const v = map.getBounds();
+      const vs = Math.max(S, v.getSouth()), vn = Math.min(N, v.getNorth());
+      const vw = Math.max(W, v.getWest()), ve = Math.min(E, v.getEast());
+      if (vs >= vn || vw >= ve) return;
+      const stepR = Math.max(1, Math.ceil((vn - vs) / dLat / TARGET));
+      const stepC = Math.max(1, Math.ceil((ve - vw) / dLng / TARGET));
+      const full = stepR === 1 && stepC === 1;
+      const opts = { renderer, color, weight: full ? 0.6 : 0.5, opacity: full ? 0.6 : 0.45, interactive: false };
+      const r0 = Math.ceil((vs - S) / dLat / stepR) * stepR;
+      for (let r = Math.max(stepR, r0); r < spec.rows && S + r * dLat <= vn; r += stepR) {
+        const lat = S + r * dLat;
+        L.polyline([[lat, vw], [lat, ve]], opts).addTo(layer);
+      }
+      const c0 = Math.ceil((vw - W) / dLng / stepC) * stepC;
+      for (let c = Math.max(stepC, c0); c < spec.cols && W + c * dLng <= ve; c += stepC) {
+        const lng = W + c * dLng;
+        L.polyline([[vs, lng], [vn, lng]], opts).addTo(layer);
+      }
+    };
+    draw();
+    map.on("moveend zoomend", draw);
+    return () => {
+      map.off("moveend zoomend", draw);
+      layer.remove();
+    };
+  }, [map, spec, color]);
+  return null;
+}
+
 /** Interactive grid placement: drag to move, drag the corner to resize. */
 export default function GridAreaPicker({ spec, theme = "light", onChange, lockCenter }: Props) {
   const bounds = useMemo(() => gridBounds(spec), [spec]);
-  // Draw cell edges as lines (rows+cols+2) so any grid size stays visible.
-  const lines = useMemo(() => {
-    if (spec.rows > 400 || spec.cols > 400) return [];
-    const { dLat, dLng } = cellDegrees(spec);
-    const [[s, w], [n, e]] = gridBounds(spec);
-    const out: [number, number][][] = [];
-    for (let r = 1; r < spec.rows; r++) out.push([[s + r * dLat, w], [s + r * dLat, e]]);
-    for (let c = 1; c < spec.cols; c++) out.push([[s, w + c * dLng], [n, w + c * dLng]]);
-    return out;
-  }, [spec]);
 
   const [basemap, setBasemap] = useState<BasemapId>("default");
   const base = getBasemap(basemap);
@@ -99,13 +133,7 @@ export default function GridAreaPicker({ spec, theme = "light", onChange, lockCe
           bounds={bounds}
           pathOptions={{ color: gridColor, weight: 2, fillOpacity: 0.08 }}
         />
-        {lines.map((l, i) => (
-          <Polyline
-            key={i}
-            positions={l}
-            pathOptions={{ color: gridColor, weight: 0.6, opacity: 0.6, interactive: false }}
-          />
-        ))}
+        <AdaptiveGridLines spec={spec} color={gridColor} />
 
         {/* Move handle (grid centre) */}
         {!lockCenter && <Marker
