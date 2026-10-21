@@ -590,8 +590,10 @@ function RecenterControl({
 }
 
 /**
- * Draws only the cells inside the current view (5 m grids have 100k+ cells).
- * When too many would be visible, the user is asked to zoom in.
+ * Progressive grid overlay. Cells inside the current view are drawn onto a
+ * shared canvas in small batches per animation frame, so the map stays
+ * responsive. When the view holds too many cells for individual drawing, an
+ * overview (outline + coarse block lines) is shown instead of nothing.
  */
 function VisibleGrid({
   grids,
@@ -603,46 +605,102 @@ function VisibleGrid({
   onGridClick: (g: Grid) => void;
 }) {
   const map = useMap();
-  const [view, setView] = useState(() => map.getBounds());
-  useMapEvents({ moveend: () => setView(map.getBounds()), zoomend: () => setView(map.getBounds()) });
-  const MAX = 2500;
-  const visible: Grid[] = [];
-  let tooMany = false;
-  for (const g of grids) {
-    const [[s, w], [n, e]] = g.bounds;
-    if (n < view.getSouth() || s > view.getNorth() || e < view.getWest() || w > view.getEast()) continue;
-    if (visible.length >= MAX) {
-      tooMany = true;
-      break;
+  const clickRef = useRef(onGridClick);
+  clickRef.current = onGridClick;
+  const [hint, setHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!grids.length) return;
+    const renderer = L.canvas({ padding: 0.3 });
+    const layer = L.layerGroup().addTo(map);
+    let frame = 0;
+    let token = 0;
+
+    // Overall extent, used for the overview.
+    let S = Infinity, W = Infinity, N = -Infinity, E = -Infinity;
+    for (const g of grids) {
+      const [[s, w], [n, e]] = g.bounds;
+      if (s < S) S = s;
+      if (w < W) W = w;
+      if (n > N) N = n;
+      if (e > E) E = e;
     }
-    visible.push(g);
-  }
-  if (tooMany) return null;
-  return (
-    <>
-      {visible.map((g) => (
-        <Rectangle
-          key={g.id}
-          bounds={g.bounds}
-          pathOptions={{ color, weight: 0.6, fillOpacity: 0.04, opacity: 0.5 }}
-          eventHandlers={{
-            click: (e) => {
+    const first = grids[0].bounds;
+    const cellH = first[1][0] - first[0][0];
+    const cellW = first[1][1] - first[0][1];
+
+    const MAX_CELLS = 6000;
+    const BATCH = 400;
+
+    const draw = () => {
+      const my = ++token;
+      cancelAnimationFrame(frame);
+      layer.clearLayers();
+      const v = map.getBounds().pad(0.15);
+      const visible: Grid[] = [];
+      for (const g of grids) {
+        const [[s, w], [n, e]] = g.bounds;
+        if (n < v.getSouth() || s > v.getNorth() || e < v.getWest() || w > v.getEast()) continue;
+        visible.push(g);
+        if (visible.length > MAX_CELLS) break;
+      }
+
+      if (visible.length > MAX_CELLS) {
+        // Overview: outline plus coarse lines so the grid is always visible.
+        L.rectangle([[S, W], [N, E]], {
+          renderer, color, weight: 1.5, fillOpacity: 0.03, opacity: 0.8, interactive: false,
+        }).addTo(layer);
+        const vs = Math.max(S, v.getSouth()), vn = Math.min(N, v.getNorth());
+        const vw = Math.max(W, v.getWest()), ve = Math.min(E, v.getEast());
+        const target = 40; // ~lines per axis on screen
+        const stepR = Math.max(1, Math.ceil((vn - vs) / cellH / target));
+        const stepC = Math.max(1, Math.ceil((ve - vw) / cellW / target));
+        const dLat = cellH * stepR, dLng = cellW * stepC;
+        for (let lat = S + Math.ceil((vs - S) / dLat) * dLat; lat <= vn; lat += dLat)
+          L.polyline([[lat, vw], [lat, ve]], { renderer, color, weight: 0.5, opacity: 0.45, interactive: false }).addTo(layer);
+        for (let lng = W + Math.ceil((vw - W) / dLng) * dLng; lng <= ve; lng += dLng)
+          L.polyline([[vs, lng], [vn, lng]], { renderer, color, weight: 0.5, opacity: 0.45, interactive: false }).addTo(layer);
+        setHint(`Overview — each line marks ${stepR}×${stepC} cells. Zoom in to see and tap single cells.`);
+        return;
+      }
+
+      setHint(null);
+      let i = 0;
+      const step = () => {
+        if (my !== token) return;
+        const end = Math.min(i + BATCH, visible.length);
+        for (; i < end; i++) {
+          const g = visible[i];
+          L.rectangle(g.bounds, { renderer, color, weight: 0.6, fillOpacity: 0.04, opacity: 0.55 })
+            .on("click", (e) => {
               L.DomEvent.stopPropagation(e);
-              onGridClick(g);
-            },
-          }}
-        >
-          <Popup>
-            <div className="text-sm">
-              <div className="font-semibold">{g.geocode}</div>
-              <div className="text-xs opacity-70">
-                {g.centerLat.toFixed(6)}, {g.centerLng.toFixed(6)}
-              </div>
-            </div>
-          </Popup>
-        </Rectangle>
-      ))}
-    </>
+              clickRef.current(g);
+            })
+            .bindPopup(
+              `<div class="text-sm"><div class="font-semibold">${g.geocode}</div><div class="text-xs opacity-70">${g.centerLat.toFixed(6)}, ${g.centerLng.toFixed(6)}</div></div>`,
+            )
+            .addTo(layer);
+        }
+        if (i < visible.length) frame = requestAnimationFrame(step);
+      };
+      step();
+    };
+
+    draw();
+    map.on("moveend", draw);
+    return () => {
+      token++;
+      cancelAnimationFrame(frame);
+      map.off("moveend", draw);
+      layer.remove();
+    };
+  }, [map, grids, color]);
+
+  if (!hint) return null;
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-3 z-[600] -translate-x-1/2 rounded-full border border-border/60 bg-card/90 px-3 py-1 text-xs text-foreground shadow backdrop-blur">
+      {hint}
+    </div>
   );
 }
 
