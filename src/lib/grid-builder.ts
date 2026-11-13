@@ -4,6 +4,8 @@
  * centred on the campus centroid. Cells are coded <AREA>-<ROW LETTER><COL NUMBER>, e.g. UNIUYO-MC-A01.
  */
 
+import { roundCoord } from "./coords";
+
 export const M_PER_DEG_LAT = 111_320;
 
 export function mPerDegLng(lat: number) {
@@ -235,7 +237,7 @@ export function planGridExtension(existing: ExistingCell[], spec: GridSpec) {
   };
 }
 
-/** CSV of generated cells (geocode, row, col, centre, corner bounds). */
+/** CSV of generated cells (geocode, row, col, centre, corner bounds) with uniform 4-decimal coordinates. */
 export function cellsToCsv(cells: GridCell[]): string {
   const head = "geocode,row,col,centerLat,centerLng,south,west,north,east";
   const rows = cells.map((c) =>
@@ -243,18 +245,18 @@ export function cellsToCsv(cells: GridCell[]): string {
       c.geocode,
       c.row,
       c.col,
-      c.centerLat.toFixed(7),
-      c.centerLng.toFixed(7),
-      c.bounds[0][0].toFixed(7),
-      c.bounds[0][1].toFixed(7),
-      c.bounds[1][0].toFixed(7),
-      c.bounds[1][1].toFixed(7),
+      c.centerLat.toFixed(4),
+      c.centerLng.toFixed(4),
+      c.bounds[0][0].toFixed(4),
+      c.bounds[0][1].toFixed(4),
+      c.bounds[1][0].toFixed(4),
+      c.bounds[1][1].toFixed(4),
     ].join(","),
   );
   return [head, ...rows].join("\n");
 }
 
-/** GeoJSON FeatureCollection of cell polygons. */
+/** GeoJSON FeatureCollection of cell polygons with uniform 4-decimal coordinates. */
 export function cellsToGeoJson(cells: GridCell[], campusName = "campus") {
   return {
     type: "FeatureCollection",
@@ -267,18 +269,18 @@ export function cellsToGeoJson(cells: GridCell[], campusName = "campus") {
           geocode: c.geocode,
           row: c.row,
           col: c.col,
-          centerLat: c.centerLat,
-          centerLng: c.centerLng,
+          centerLat: roundCoord(c.centerLat),
+          centerLng: roundCoord(c.centerLng),
         },
         geometry: {
           type: "Polygon",
           coordinates: [
             [
-              [w, s],
-              [e, s],
-              [e, n],
-              [w, n],
-              [w, s],
+              [roundCoord(w), roundCoord(s)],
+              [roundCoord(e), roundCoord(s)],
+              [roundCoord(e), roundCoord(n)],
+              [roundCoord(w), roundCoord(n)],
+              [roundCoord(w), roundCoord(s)],
             ],
           ],
         },

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { backfillCampus, populateCellLabels } from "@/lib/auto-geocode";
 import { rowLabel, downloadText, buildGridCells, deriveAreaCode } from "@/lib/grid-builder";
+import { roundCoord } from "@/lib/coords";
 import { supabase } from "@/integrations/supabase/client";
 import * as XLSX from "xlsx";
 import {
@@ -244,14 +245,17 @@ function GridsPage() {
           notes: g.notes ?? null,
           version: g.version,
           updated_at: g.updatedAt,
-          center: { latitude: g.centerLat, longitude: g.centerLng },
+          center: {
+            latitude: roundCoord(g.centerLat),
+            longitude: roundCoord(g.centerLng),
+          },
           buildings: by(buildings, g.geocode).map((b) => ({
             name: b.name,
             code: b.code ?? null,
             category: b.category ?? null,
             faculty: b.faculty ?? null,
-            latitude: b.lat ?? null,
-            longitude: b.lng ?? null,
+            latitude: roundCoord(b.lat),
+            longitude: roundCoord(b.lng),
           })),
           offices: by(rooms, g.geocode).map((r) => ({
             name: r.name,
@@ -260,10 +264,14 @@ function GridsPage() {
             category: r.category ?? null,
             faculty: r.faculty ?? null,
             department: r.department ?? null,
+            latitude: roundCoord(r.lat),
+            longitude: roundCoord(r.lng),
           })),
           features: by(features, g.geocode).map((f) => ({
             name: f.name,
             category: f.category ?? null,
+            latitude: roundCoord(f.lat),
+            longitude: roundCoord(f.lng),
           })),
           locations: [
             ...by(buildings, g.geocode).map((x) => x.name),
@@ -366,14 +374,17 @@ function GridsPage() {
       notes: g.notes ?? null,
       version: g.version,
       updated_at: g.updatedAt,
-      center: { latitude: g.centerLat, longitude: g.centerLng },
+      center: {
+        latitude: roundCoord(g.centerLat),
+        longitude: roundCoord(g.centerLng),
+      },
       buildings: c.buildings.map((b) => ({
         name: b.name,
         code: b.code ?? null,
         category: b.category ?? null,
         faculty: b.faculty ?? null,
-        latitude: b.lat ?? null,
-        longitude: b.lng ?? null,
+        latitude: roundCoord(b.lat),
+        longitude: roundCoord(b.lng),
       })),
       offices: c.offices.map((r) => ({
         name: r.name,
@@ -382,14 +393,14 @@ function GridsPage() {
         category: r.category ?? null,
         faculty: r.faculty ?? null,
         department: r.department ?? null,
-        latitude: r.lat ?? null,
-        longitude: r.lng ?? null,
+        latitude: roundCoord(r.lat),
+        longitude: roundCoord(r.lng),
       })),
       features: c.features.map((f) => ({
         name: f.name,
         category: f.category ?? null,
-        latitude: f.lat ?? null,
-        longitude: f.lng ?? null,
+        latitude: roundCoord(f.lat),
+        longitude: roundCoord(f.lng),
       })),
     };
     downloadText(
@@ -569,7 +580,7 @@ function GridsPage() {
                       {rowLabel(g.row)}/{String(g.col + 1).padStart(2, "0")}
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
-                      {g.centerLat.toFixed(5)}, {g.centerLng.toFixed(5)}
+                      {g.centerLat.toFixed(4)}, {g.centerLng.toFixed(4)}
                     </td>
                     <td className="max-w-[240px] px-4 py-3 truncate font-medium text-foreground">
                       {g.label ?? <span className="text-muted-foreground/50">—</span>}
@@ -671,7 +682,7 @@ function GridsPage() {
               const c = cellContents(selected);
               const coord = (x: Occupant) =>
                 x.lat != null && x.lng != null
-                  ? `${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`
+                  ? `${x.lat.toFixed(4)}, ${x.lng.toFixed(4)}`
                   : "not mapped";
               const Section = ({
                 title,
@@ -712,7 +723,7 @@ function GridsPage() {
                       <h3 className="font-mono text-lg font-semibold">{selected.geocode}</h3>
                       <p className="text-sm text-muted-foreground">
                         Row {rowLabel(selected.row)} · Column {selected.col + 1} · Centre{" "}
-                        {selected.centerLat.toFixed(6)}, {selected.centerLng.toFixed(6)} · v
+                        {selected.centerLat.toFixed(4)}, {selected.centerLng.toFixed(4)} · v
                         {selected.version}
                       </p>
                       {selected.label && <p className="mt-1 text-sm">{selected.label}</p>}

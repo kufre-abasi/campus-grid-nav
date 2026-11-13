@@ -104,3 +104,26 @@ export function parseCoordinatePair(
   if (nums.length < 2) return null;
   return toLatLng(nums[0], nums[1], zone);
 }
+
+/**
+ * Rounds a coordinate (latitude/longitude) to a uniform number of decimal places (default 4).
+ * Returns null if the value is null, undefined, or not finite.
+ */
+export function roundCoord(value: number | null | undefined, decimals = 4): number | null {
+  if (value == null) return null;
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return null;
+  return Number(n.toFixed(decimals));
+}
+
+/**
+ * Formats a coordinate to a fixed number of decimal places (default 4).
+ * Returns an empty string if null, undefined, or not finite.
+ */
+export function formatCoord(value: number | null | undefined, decimals = 4): string {
+  if (value == null) return "";
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return "";
+  return n.toFixed(decimals);
+}
+

@@ -711,7 +711,7 @@ function CampusesPage() {
               <Info label="Cell size" value={`${spec.sizeM} m`} />
               <Info
                 label="Centroid"
-                value={`${spec.centerLat.toFixed(6)}, ${spec.centerLng.toFixed(6)}`}
+                value={`${spec.centerLat.toFixed(4)}, ${spec.centerLng.toFixed(4)}`}
               />
               <Info
                 label="Codes"
@@ -736,8 +736,8 @@ function CampusesPage() {
             <div className="max-h-40 overflow-auto rounded-md border border-border bg-background/50 p-2 font-mono text-[11px]">
               {cells.slice(0, 40).map((c) => (
                 <div key={c.geocode}>
-                  {c.geocode} · r{c.row + 1}c{c.col + 1} · {c.centerLat.toFixed(6)},{" "}
-                  {c.centerLng.toFixed(6)}
+                  {c.geocode} · r{c.row + 1}c{c.col + 1} · {c.centerLat.toFixed(4)},{" "}
+                  {c.centerLng.toFixed(4)}
                 </div>
               ))}
               {cells.length > 40 && <div className="opacity-60">…and {cells.length - 40} more</div>}
@@ -806,7 +806,7 @@ function CampusesPage() {
                   </td>
 
                   <td className="px-4 py-3 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap">
-                    {c.centerLat.toFixed(6)}, {c.centerLng.toFixed(6)}
+                    {c.centerLat.toFixed(4)}, {c.centerLng.toFixed(4)}
                   </td>
 
                   <td className="px-4 py-3 text-right whitespace-nowrap">

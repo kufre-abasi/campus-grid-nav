@@ -352,7 +352,7 @@ export function BuildingsPanel() {
                         className="w-28 rounded border border-border bg-background px-2 py-1 text-right text-xs"
                       />
                     ) : (
-                      b.lat.toFixed(5)
+                      b.lat.toFixed(4)
                     )}
                   </td>
                   <td className="px-3 py-2 text-right font-mono text-xs">
@@ -365,7 +365,7 @@ export function BuildingsPanel() {
                         className="w-28 rounded border border-border bg-background px-2 py-1 text-right text-xs"
                       />
                     ) : (
-                      b.lng.toFixed(5)
+                      b.lng.toFixed(4)
                     )}
                   </td>
                   <td className="px-3 py-2">
