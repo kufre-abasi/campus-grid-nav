@@ -5,7 +5,8 @@ Implements grid-based geocoding, OSRM-backed routing with Redis caching,
 authenticated history/saved-routes/reviews, GIS feature editing for editors,
 and admin analytics.
 
-## Stack
+
+## Stack_
 
 - NestJS 10 + Express
 - Prisma 5 + PostgreSQL 16 + PostGIS 3
