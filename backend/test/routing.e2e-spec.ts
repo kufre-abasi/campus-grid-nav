@@ -2,7 +2,9 @@ import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe, ExecutionContext } from '@nestjs/common';
 import request from 'supertest';
 import { RoutingModule } from '../src/routing/routing.module';
+import { RedisModule } from '../src/redis/redis.module';
 import { RedisService } from '../src/redis/redis.service';
+import { PrismaModule } from '../src/prisma/prisma.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { JwtAuthGuard } from '../src/auth/jwt-auth.guard';
 
@@ -65,7 +67,9 @@ describe('Routing (e2e)', () => {
       }),
     })) as unknown as typeof fetch;
 
-    const moduleRef = await Test.createTestingModule({ imports: [RoutingModule] })
+    const moduleRef = await Test.createTestingModule({
+      imports: [RedisModule, PrismaModule, RoutingModule],
+    })
       .overrideProvider(RedisService)
       .useValue(fakeRedis)
       .overrideProvider(PrismaService)
@@ -85,7 +89,7 @@ describe('Routing (e2e)', () => {
     await app.init();
   });
 
-  afterAll(async () => app.close());
+  afterAll(async () => app?.close());
 
   it('POST /routing/route returns a routed result from OSRM', async () => {
     const res = await request(app.getHttpServer())
