@@ -39,12 +39,12 @@ export class RoutingController {
   constructor(private readonly routing: RoutingService) {}
 
   @Post('route')
-  route(@Body() dto: RouteDto, @CurrentUser() user: AuthUser) {
+  route(@Body() dto: RouteDto, @CurrentUser() user?: AuthUser) {
     return this.routing.route(
       dto.origin,
       dto.destination,
       dto.profile,
-      user.id,
+      user?.id,
       dto.destBuildingId,
     );
   }
