@@ -18,7 +18,7 @@ export class RolesGuard implements CanActivate {
     const user = req.user as { role?: Role } | undefined;
     if (!user || !user.role) throw new ForbiddenException('No role on request');
 
-    const order: Record<Role, number> = { USER: 0, EDITOR: 1, ADMIN: 2 };
+    const order: Record<Role, number> = { USER: 0, EDITOR: 1, ADMIN: 2, SUPERADMIN: 3 };
     const userRank = order[user.role];
     const minRank = Math.min(...required.map((r) => order[r]));
     if (userRank < minRank) throw new ForbiddenException('Insufficient role');

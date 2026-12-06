@@ -1,7 +1,8 @@
 // Prisma schema for GeoGrid Campus SaaS.
 // Multi-tenant: every domain object belongs to an Organization.
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
@@ -70,13 +71,13 @@ model User {
 }
 
 model RefreshToken {
-  id        String   @id @default(cuid())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String
-  tokenHash String   @unique
+  tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId])
 }
@@ -97,70 +98,70 @@ model Organization {
 }
 
 model Membership {
-  id       String       @id @default(cuid())
-  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  orgId    String
-  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId   String
-  role     OrgRole      @default(VIEWER)
-  createdAt DateTime    @default(now())
+  id        String       @id @default(cuid())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId     String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  role      OrgRole      @default(VIEWER)
+  createdAt DateTime     @default(now())
 
   @@unique([orgId, userId])
   @@index([userId])
 }
 
 model OrgInvite {
-  id         String       @id @default(cuid())
-  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  orgId      String
-  email      String
-  role       OrgRole      @default(VIEWER)
-  token      String       @unique
-  invitedBy  User?        @relation("InviteInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  id          String       @id @default(cuid())
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId       String
+  email       String
+  role        OrgRole      @default(VIEWER)
+  token       String       @unique
+  invitedBy   User?        @relation("InviteInviter", fields: [invitedById], references: [id], onDelete: SetNull)
   invitedById String?
-  expiresAt  DateTime
-  acceptedAt DateTime?
-  createdAt  DateTime     @default(now())
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime     @default(now())
 
   @@index([orgId, email])
 }
 
 model Campus {
-  id         String     @id @default(cuid())
-  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  orgId      String
-  name       String
-  centerLat  Float
-  centerLng  Float
-  gridRows   Int        @default(10)
-  gridCols   Int        @default(10)
-  gridSizeM  Int        @default(50)
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
-  grids      Grid[]
-  buildings  Building[]
-  features   Feature[]
+  id        String       @id @default(cuid())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId     String
+  name      String
+  centerLat Float
+  centerLng Float
+  gridRows  Int          @default(10)
+  gridCols  Int          @default(10)
+  gridSizeM Int          @default(50)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  grids     Grid[]
+  buildings Building[]
+  features  Feature[]
 
   @@index([orgId])
 }
 
 model Grid {
-  id         String     @id @default(cuid())
-  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  orgId      String
-  campus     Campus     @relation(fields: [campusId], references: [id], onDelete: Cascade)
-  campusId   String
-  geocode    String     // e.g. "SQ42"
-  row        Int
-  col        Int
-  centerLat  Float
-  centerLng  Float
-  label      String?
-  notes      String?
-  version    Int        @default(1)
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
-  buildings  Building[]
+  id        String       @id @default(cuid())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId     String
+  campus    Campus       @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  campusId  String
+  geocode   String // e.g. "SQ42"
+  row       Int
+  col       Int
+  centerLat Float
+  centerLng Float
+  label     String?
+  notes     String?
+  version   Int          @default(1)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  buildings Building[]
 
   @@unique([campusId, geocode])
   @@unique([campusId, row, col])
@@ -168,43 +169,43 @@ model Grid {
 }
 
 model Building {
-  id         String   @id @default(cuid())
-  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  orgId      String
-  campus     Campus   @relation(fields: [campusId], references: [id], onDelete: Cascade)
-  campusId   String
-  grid       Grid?    @relation(fields: [gridId], references: [id])
-  gridId     String?
-  name       String
-  category   String
-  lat        Float
-  lng        Float
+  id          String         @id @default(cuid())
+  org         Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId       String
+  campus      Campus         @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  campusId    String
+  grid        Grid?          @relation(fields: [gridId], references: [id])
+  gridId      String?
+  name        String
+  category    String
+  lat         Float
+  lng         Float
   description String?
-  metadata   Json?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  history    HistoryEntry[]
+  metadata    Json?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  history     HistoryEntry[]
   savedRoutes SavedRoute[]
-  reviews    Review[]
-  routes     Route[]
+  reviews     Review[]
+  routes      Route[]
 
   @@index([orgId])
   @@index([campusId])
 }
 
 model Feature {
-  id         String      @id @default(cuid())
-  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  orgId      String
-  campus     Campus      @relation(fields: [campusId], references: [id], onDelete: Cascade)
-  campusId   String
-  type       FeatureType
-  name       String
-  category   String
-  geojson    Json
-  createdBy  String?
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+  id        String       @id @default(cuid())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orgId     String
+  campus    Campus       @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  campusId  String
+  type      FeatureType
+  name      String
+  category  String
+  geojson   Json
+  createdBy String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
   @@index([orgId])
   @@index([campusId])
@@ -225,7 +226,7 @@ model Route {
   distanceM      Float
   durationS      Float
   polyline       Json
-  source         String       // "osrm" | "fallback" | "cache"
+  source         String // "osrm" | "fallback" | "cache"
   createdAt      DateTime     @default(now())
   reviews        Review[]
 
@@ -248,44 +249,44 @@ model SavedRoute {
 }
 
 model HistoryEntry {
-  id         String   @id @default(cuid())
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String    @id @default(cuid())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId     String
   building   Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
   buildingId String?
   geocode    String?
   lat        Float
   lng        Float
-  ts         DateTime @default(now())
+  ts         DateTime  @default(now())
 
   @@index([userId, ts])
 }
 
 model Review {
-  id        String   @id @default(cuid())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId    String
-  building  Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+  id         String    @id @default(cuid())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  building   Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
   buildingId String?
-  route     Route?   @relation(fields: [routeId], references: [id], onDelete: SetNull)
-  routeId   String?
-  rating    Int      // 1..5
-  comment   String?
-  ts        DateTime @default(now())
+  route      Route?    @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  routeId    String?
+  rating     Int // 1..5
+  comment    String?
+  ts         DateTime  @default(now())
 
   @@index([buildingId])
   @@index([userId, ts])
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  orgId     String?
-  userId    String?
-  action    String
-  entity    String
-  entityId  String?
-  diff      Json?
-  ts        DateTime @default(now())
+  id       String   @id @default(cuid())
+  orgId    String?
+  userId   String?
+  action   String
+  entity   String
+  entityId String?
+  diff     Json?
+  ts       DateTime @default(now())
 
   @@index([entity, ts])
   @@index([orgId, ts])
@@ -306,7 +307,7 @@ model ImportJob {
   updatedCount Int          @default(0)
   skippedCount Int          @default(0)
   errorCount   Int          @default(0)
-  errors       Json?        // [{ row, message }]
+  errors       Json? // [{ row, message }]
   createdAt    DateTime     @default(now())
   finishedAt   DateTime?
 
