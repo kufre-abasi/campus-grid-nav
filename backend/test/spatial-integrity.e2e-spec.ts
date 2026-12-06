@@ -21,9 +21,7 @@ describe('PostGIS Spatial Integrity (e2e)', () => {
   });
 
   it('validates a proper polygon and SRID 4326', async () => {
-    const result = await prisma.$queryRaw<
-      Array<{ isValid: boolean; srid: number }>
-    >`
+    const result = await prisma.$queryRaw<Array<{ isValid: boolean; srid: number }>>`
       SELECT
         ST_IsValid(
           ST_GeomFromText(
@@ -40,9 +38,7 @@ describe('PostGIS Spatial Integrity (e2e)', () => {
   });
 
   it('identifies a self-intersecting polygon as invalid', async () => {
-    const result = await prisma.$queryRaw<
-      Array<{ isValid: boolean; reason: string }>
-    >`
+    const result = await prisma.$queryRaw<Array<{ isValid: boolean; reason: string }>>`
       SELECT
         ST_IsValid(
           ST_GeomFromGeoJSON(
