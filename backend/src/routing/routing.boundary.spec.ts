@@ -22,7 +22,6 @@ const fakePrisma = {
 
 // Force the OSRM fetch to fail so we exercise the deterministic fallback path.
 beforeAll(() => {
-  // @ts-expect-error – override global fetch for the suite
   global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 });
 });
 

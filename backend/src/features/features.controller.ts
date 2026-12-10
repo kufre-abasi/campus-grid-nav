@@ -55,7 +55,9 @@ export class FeaturesController {
     @CurrentUser() user: AuthUser,
     @Body() dto: FeatureDto,
   ) {
-    const f = await this.prisma.feature.create({ data: { ...dto, orgId, createdBy: user.id } });
+    const f = await this.prisma.feature.create({
+      data: { ...dto, geojson: dto.geojson as any, orgId, createdBy: user.id },
+    });
     await this.audit.log({
       orgId,
       userId: user.id,
@@ -76,7 +78,7 @@ export class FeaturesController {
   ) {
     const existing = await this.prisma.feature.findFirst({ where: { id, orgId } });
     if (!existing) throw new NotFoundException();
-    const f = await this.prisma.feature.update({ where: { id }, data: dto });
+    const f = await this.prisma.feature.update({ where: { id }, data: dto as any });
     await this.audit.log({
       orgId,
       action: 'feature.update',

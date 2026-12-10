@@ -44,7 +44,7 @@ export async function parseWorkbook<K extends keyof typeof SCHEMAS>(
   kind: K,
 ): Promise<ParsedRow<z.infer<(typeof SCHEMAS)[K]>>[]> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
+  await wb.xlsx.load(buffer as any);
   const ws = wb.worksheets[0];
   if (!ws) return [];
   const headers: string[] = [];

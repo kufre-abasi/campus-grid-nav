@@ -1,12 +1,5 @@
 export type StepIcon =
-  | 'straight'
-  | 'left'
-  | 'right'
-  | 'slight-left'
-  | 'slight-right'
-  | 'uturn'
-  | 'arrive'
-  | 'depart';
+  'straight' | 'left' | 'right' | 'slight-left' | 'slight-right' | 'uturn' | 'arrive' | 'depart';
 
 export interface Step {
   instruction: string;
